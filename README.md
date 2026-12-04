@@ -1,15 +1,29 @@
 # ChromaLift
 
-The public bootstrap contains the specification and catalog compatibility evidence. Decoder implementation starts with the native matching foundation. [Implementation status](STATUS.md) · [Phase plan](PLANS.md)
+ChromaLift is a C++/Python research decoder for triangular CSS color codes. The current package provides its private sparse-blossom matching foundation. [Implementation status](STATUS.md) · [Phase plan](PLANS.md)
 
-ChromaLift is intended to be a standalone C++/Python color-code decoder using a private PyMatching sparse-blossom backend. It explores concatenated matching candidates via native Stage 1 perturbations, iterative cross-color relifting, and conditional X/Z-sector decoding, then ranks candidates in the original DEM fault domain.
+The planned decoder searches concatenated matching candidates with Stage 1 perturbations, cross-color relifting and conditional X/Z decoding. It ranks candidates in the original DEM fault domain.
 
-It will accept Stim detector error models annotated with Chromobius basis/color coordinates and integrate with `qec-decoder-sim` through its external decoder protocol. Circuit generation belongs to `qec-benchmark-catalog`. No soft-output or comparative decoding is in scope.
+The catalog supplies the Lee tri-optimal circuit with Chromobius detector basis and color coordinates. The simulator prepares a full raw detector view from that recipe. [Phase 00 evidence](docs/evidence/phase-00.md)
 
 ## Development
 
-Read the repository instructions and the Phase 00 evidence for the catalog and simulator prerequisites. [Repository instructions](AGENTS.md) · [Phase 00 evidence](docs/evidence/phase-00.md)
+Build with Python 3.11 or newer, CMake 3.18 or newer, and a C++20 compiler.
 
-Design documents: [requirements](docs/REQUIREMENTS.md), [algorithm](docs/ALGORITHM.md), [architecture](docs/ARCHITECTURE.md), [catalog contract](docs/CATALOG.md), [simulator integration](docs/INTEGRATION.md), [validation](docs/VALIDATION.md), [future extensions](docs/EXTENSIBILITY.md), [agent workflow](docs/AGENT_WORKFLOW.md), and [sources](docs/SOURCES.md).
+```sh
+python -m pip install .
+python -c 'import chromalift; print(chromalift.__version__)'
+```
 
-Build/install instructions, actual API examples, supported-model details, licenses, citations, and measured performance will be completed and tested during the specified phases. Do not treat planned interfaces as existing functionality.
+Run the native oracle tests with CMake and the Python binding tests against the installed wheel. The coexistence tests use PyMatching 2.4.0, Chromobius 1.1.1 and Stim 1.16.0.
+
+```sh
+cmake -S . -B build/native -DCHROMALIFT_BUILD_PYTHON=OFF -DCHROMALIFT_BUILD_TESTS=ON
+cmake --build build/native --parallel 4
+ctest --test-dir build/native --output-on-failure
+python -m pytest tests/python
+```
+
+See the design and contribution references for decoder development. [Repository instructions](AGENTS.md) · [Requirements](docs/REQUIREMENTS.md) · [Algorithm](docs/ALGORITHM.md) · [Architecture](docs/ARCHITECTURE.md) · [Simulator integration](docs/INTEGRATION.md) · [Validation](docs/VALIDATION.md)
+
+ChromaLift's code uses Apache-2.0. The source distribution includes the pinned sparse-blossom sources, and the wheel includes the native extension and license notices. [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)

@@ -1,23 +1,60 @@
-# Source inventory and licensing starting points
+# Source inventory and licensing
 
-These are links and observations from the handoff investigation, not a substitute for inspecting the user's local checkout. Reference commits below were observed in the previous repository inspection; local branches may have newer work. Phase 00 records actual local SHAs and Phase 01 pins exact dependencies. Use source code and tests, not just README statements, to resolve behavior. No upstream code has been vendored into this archive.
+ChromaLift records source revisions independently of the package version.
+Source, binary and recipe pins serve distinct purposes in the reproducible
+build and benchmark. [Third-party notices](../THIRD_PARTY_NOTICES.md), [Phase 00 evidence](evidence/phase-00.md).
 
-## Existing research and platform repositories
+## Embedded solver and build inputs
 
-- [AKTKN/color_code_softoutput](https://github.com/AKTKN/color_code_softoutput), observed revision `1e88fc4633beb8e2741e8a16cd3554ed5a106732`. Read-only. [Native Stage 1 perturbation report](https://github.com/AKTKN/color_code_softoutput/blob/1e88fc4633beb8e2741e8a16cd3554ed5a106732/notes/support/native_stage1_perturbation_20260929/report.md): independent per-edge/color/shot/member perturbation, fixed Stage 2, topology reuse, dynamic weights and versioned RNG, nonnegative finite simple-graph limitations. [Native comparison config](https://github.com/AKTKN/color_code_softoutput/blob/1e88fc4633beb8e2741e8a16cd3554ed5a106732/configs/native_stage1_perturbation_comparison.yaml). [Older common CSS-DEM perturbation specification](https://github.com/AKTKN/color_code_softoutput/blob/1e88fc4633beb8e2741e8a16cd3554ed5a106732/prompts/03_xz_dem_perturbation_ensemble.md) is a different law; do not confuse it with native Stage 1. [Cross-color relift prompt](https://github.com/AKTKN/color_code_softoutput/blob/1e88fc4633beb8e2741e8a16cd3554ed5a106732/prompts/02_cross_color_relifting.md) covers older independent relift design. Locate actual later experiment code/branches, beam search, conditional prior, `GlobalDemProjection`, alignment, syndrome audit, saved regression fixtures and modified PyMatching by inspecting the local repositories. Some feature branches may not be merged into main. Do not assume these prompts are implementation-complete. Record actual reachable commits and licenses of all fork code before reuse.
-- [AKTKN/qec-benchmark-catalog](https://github.com/AKTKN/qec-benchmark-catalog), observed revision `06f02b22915da8e59ae7ab961a602fe740096f6f`. [Provider](https://github.com/AKTKN/qec-benchmark-catalog/blob/06f02b22915da8e59ae7ab961a602fe740096f6f/src/qec_benchmark_catalog/providers/color_code_stim.py), [vendored schedule and color mapping](https://github.com/AKTKN/qec-benchmark-catalog/blob/06f02b22915da8e59ae7ab961a602fe740096f6f/src/qec_benchmark_catalog/_vendor/color_code_stim/config.py), [generator inputs](https://github.com/AKTKN/qec-benchmark-catalog/blob/06f02b22915da8e59ae7ab961a602fe740096f6f/catalog/inputs/generators.json), [preset inventory](https://github.com/AKTKN/qec-benchmark-catalog/blob/06f02b22915da8e59ae7ab961a602fe740096f6f/docs/presets.md). At this revision the Lee provider uses `superdense_default`; tri-optimal schedule is present in vendor config but not a listed recipe. Actual color metadata normalization follows current catalog contracts.
-- [AKTKN/qec-decoder-sim](https://github.com/AKTKN/qec-decoder-sim), observed revision `ca3bab60a13f770c4afc274ccc0d0cd25d006d2f`. [Protocol 2 context](https://github.com/AKTKN/qec-decoder-sim/blob/ca3bab60a13f770c4afc274ccc0d0cd25d006d2f/src/qec_decoder_sim/decoder_api/_context.py), [DEM integration](https://github.com/AKTKN/qec-decoder-sim/blob/ca3bab60a13f770c4afc274ccc0d0cd25d006d2f/docs/development/dem_manager/INTEGRATION.md), [platform contracts](https://github.com/AKTKN/qec-decoder-sim/blob/ca3bab60a13f770c4afc274ccc0d0cd25d006d2f/docs/development/platform_integration/contracts.md), [platform-input tests](https://github.com/AKTKN/qec-decoder-sim/blob/ca3bab60a13f770c4afc274ccc0d0cd25d006d2f/tests/benchmark/test_platform_inputs.py). The latter uses `prepare_view(source, "full", color_coordinates=True)`. Inspect actual factory resolver, descriptor, resource and artifact APIs before writing adapter.
+- **PyMatching Sparse Blossom** uses the official `v2.4.0` release at
+  `6f63b2b9474ba0fa7e511fe52bffdce858a06984`. The private C++20 build uses a
+  pinned Apache-2.0 core subset with a ChromaLift patch to widen wrapped
+  radii. The source manifests identify the exact upstream and bundled bytes.
+  [Pinned upstream source](https://github.com/oscarhiggott/PyMatching/tree/6f63b2b9474ba0fa7e511fe52bffdce858a06984), [embedded source manifests](../third_party/pymatching/README.md), [Sparse Blossom paper](https://doi.org/10.22331/q-2025-01-20-1600).
+- **pybind11** binds the Python extension using `v3.1.0`, commit
+  `97bf890db679505a14dfe547a5e77bb2bd05dc90`. The header library is a build
+  dependency. The distributed binary carries its BSD-3-Clause notice and
+  the Apache-2.0 with LLVM exception terms for its `function_ref` template.
+  [Pinned upstream source](https://github.com/pybind/pybind11/tree/97bf890db679505a14dfe547a5e77bb2bd05dc90), [third-party notices](../THIRD_PARTY_NOTICES.md).
 
-## Public upstream
+## Circuit and simulator integration
 
-- [PyMatching](https://github.com/oscarhiggott/PyMatching), [Apache-2.0 license](https://github.com/oscarhiggott/PyMatching/blob/master/LICENSE); Higgott and Gidney, *Sparse Blossom: correcting a million errors per core second with minimum-weight matching*, [Quantum 9, 1600 (2025)](https://doi.org/10.22331/q-2025-01-20-1600). Audit upstream and fork commits for dynamic weight updates, `MatchingGraph`, `SearchGraph`, solver reset, integerization and reconstruction IDs. Audit transitive code/licenses; private embedding is not permission to omit notices.
-- [Lee, color-code-stim](https://github.com/seokhyung-lee/color-code-stim), [MIT license](https://github.com/seokhyung-lee/color-code-stim/blob/main/LICENSE). Use actual paper and local source for concatenated decoder, space-multiplexed tri-optimal circuit, Stage 1/2 decomposition and boundary semantics. Locate/verify Lee's `ConcatMatching` repository and associated paper if relevant; cite its exact URL and commit only after confirming. Do not guess a URL or rely solely on an algorithm's name. Use local project references when available, but do not copy PDFs into this package.
-- [Chromobius](https://github.com/quantumlib/chromobius), [API reference](https://github.com/quantumlib/chromobius/blob/main/doc/chromobius_api_reference.md), documents detector fourth coordinate 0=Red X, 1=Green X, 2=Blue X, 3=Red Z, 4=Green Z, 5=Blue Z, -1=ignore. Rainbow triplet and movable-excitation constraints are separate from annotation convention. No Chromobius backend dependency is required merely to accept its annotation convention.
-- [Stim](https://github.com/quantumlib/Stim): actual raw DEM instruction semantics, separators, repeat, detector/observable IDs, sampling. Verify version and supported format.
-- [Codex prompting guide](https://developers.openai.com/cookbook/examples/gpt-5/codex_prompting_guide), [Codex workflow example](https://developers.openai.com/cookbook/examples/codex/iterating-development-workflows-with-codex): persistent AGENTS.md and phased handoff conventions. The IDE's real subagent tools must be verified locally. These files do not install agent settings or assume a particular CLI feature syntax.
+- **Lee color-code-stim** at `0eb35935c1e5ff30ba3db9def30a9d35bca2f16d` is
+  the MIT-licensed source of the tri-optimal circuit. The catalog uses the
+  Tanner graph, circuit and uniform-noise builders from this revision.
+  [Pinned facade](https://github.com/seokhyung-lee/color-code-stim/blob/0eb35935c1e5ff30ba3db9def30a9d35bca2f16d/src/color_code_stim/color_code.py), [upstream license](https://github.com/seokhyung-lee/color-code-stim/blob/0eb35935c1e5ff30ba3db9def30a9d35bca2f16d/LICENSE), [concatenated matching and circuit paper](https://doi.org/10.22331/q-2025-01-27-1609).
+- **qec-benchmark-catalog** `21c784829d33a489a3ee350652865293ab7d5b14`
+  provides `color/666/color-code-stim-tri-optimal` with canonical detector
+  annotations and strict raw DEM validation. [Catalog change](https://github.com/AKTKN/qec-benchmark-catalog/commit/21c784829d33a489a3ee350652865293ab7d5b14).
+- **qec-decoder-sim** `49453a4720eb311b76c665827cdf42bbd76dac6d` recognizes
+  the pinned catalog recipe and its detector-coordinate convention in a full
+  detector view. [Simulator change](https://github.com/AKTKN/qec-decoder-sim/commit/49453a4720eb311b76c665827cdf42bbd76dac6d), [protocol 2 context](https://github.com/AKTKN/qec-decoder-sim/blob/49453a4720eb311b76c665827cdf42bbd76dac6d/src/qec_decoder_sim/decoder_api/_context.py), [platform contracts](https://github.com/AKTKN/qec-decoder-sim/blob/49453a4720eb311b76c665827cdf42bbd76dac6d/docs/development/platform_integration/contracts.md).
+- **Chromobius** defines the fourth detector coordinate as red, green or
+  blue X for `0..2`, red, green or blue Z for `3..5`, and ignored for `-1`.
+  Decoder applicability also depends on the DEM's error supports and
+  excitation structure. [Chromobius API reference](https://github.com/quantumlib/chromobius/blob/main/doc/chromobius_api_reference.md).
+- **Stim 1.16.0** supplies circuit and DEM semantics for the Phase 00 paired
+  validation. [Stim source](https://github.com/quantumlib/Stim), [Phase 00 evidence](evidence/phase-00.md).
 
-## License and provenance procedure (Phase 01)
+## Read-only research references
 
-Upstream PyMatching is Apache-2.0; upstream Lee code is MIT. Check actual licenses at exact pinned upstream/fork commits and all included files, including any modifications by other contributors. Public repository visibility is not a license grant by itself. Confirm reuse is permitted before copying. An Apache-2.0 license for new ChromaLift code is the proposed compatible choice; verify the author's authorization before publishing a license on their behalf (if not granted, keep the new code private and report the license decision required). In all cases preserve upstream license texts, copyright headers, attribution and NOTICE where applicable; mark changed Apache files prominently as modified. Preserve MIT copyright/permission notices on substantial reused code. Include transitive notices in source and distributed wheel/sdist where relevant. Do not insert an invented copyright holder. The initial archive intentionally contains no LICENSE claiming a new project's ownership or licensing.
+- **color_code_softoutput** at `1e88fc4633beb8e2741e8a16cd3554ed5a106732`
+  documents independent per-edge, color, shot and member Stage 1
+  perturbations, fixed Stage 2 weights, and topology reuse. The older
+  common-CSS-DEM perturbation prompt describes a separate sampling law.
+  [Native perturbation report](https://github.com/AKTKN/color_code_softoutput/blob/1e88fc4633beb8e2741e8a16cd3554ed5a106732/notes/support/native_stage1_perturbation_20260929/report.md), [reference configuration](https://github.com/AKTKN/color_code_softoutput/blob/1e88fc4633beb8e2741e8a16cd3554ed5a106732/configs/native_stage1_perturbation_comparison.yaml), [older perturbation prompt](https://github.com/AKTKN/color_code_softoutput/blob/1e88fc4633beb8e2741e8a16cd3554ed5a106732/prompts/03_xz_dem_perturbation_ensemble.md), [cross-color relift prompt](https://github.com/AKTKN/color_code_softoutput/blob/1e88fc4633beb8e2741e8a16cd3554ed5a106732/prompts/02_cross_color_relifting.md).
+- **AKTKN/PyMatching** at `ed05dab890fd498fb3461dbde037edac9b130efa` is
+  the Apache-2.0 research fork checkout. Its `40ef9296f1d73aa4d629460bdc80bcf57bb1f7b5`
+  commit added Stage 1 reweighting, solver reuse, and a shot-keyed random
+  stream. `0f143d6f9bb2683de5e8872fd6586f56065d0d22` added an explicit BP
+  probability clipping mode. Both serve as research references.
+  [Reference perturbation](https://github.com/AKTKN/PyMatching/commit/40ef9296f1d73aa4d629460bdc80bcf57bb1f7b5), [BP clipping](https://github.com/AKTKN/PyMatching/commit/0f143d6f9bb2683de5e8872fd6586f56065d0d22), [fork license](https://github.com/AKTKN/PyMatching/blob/ed05dab890fd498fb3461dbde037edac9b130efa/LICENSE).
 
-Record upstream and fork commits, licenses, included paths, patch origins and hashes, and build flags in the third-party manifest. Build wheels offline from pinned inputs. Verify native package isolation and coexistence. Publish reviewed source commits to the authorized public GitHub repository and keep wheel and source distribution builds local.
+## Recording a source update
+
+Record the exact upstream commit, license, input paths, file hashes and build
+flags. Retain applicable upstream copyright headers, attribution and notices
+in source and binary distributions. Mark modified Apache-2.0 files and
+record the corresponding patch origin and digest. Rebuild from pinned local
+inputs and verify installed-wheel coexistence with standard PyMatching and
+Chromobius. [Agent workflow](AGENT_WORKFLOW.md).

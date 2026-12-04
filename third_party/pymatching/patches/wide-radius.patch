@@ -1,0 +1,54 @@
+--- a/src/pymatching/sparse_blossom/flooder/detector_node.cc
++++ b/src/pymatching/sparse_blossom/flooder/detector_node.cc
+@@ -12,6 +12,8 @@
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
+
++// ChromaLift modification: retain accumulated radii at the solver's time width.
++
+ #include "pymatching/sparse_blossom/flooder/detector_node.h"
+
+ #include <optional>
+@@ -20,11 +22,11 @@
+
+ namespace pm {
+
+-int32_t DetectorNode::compute_wrapped_radius() const {
++cumulative_time_int DetectorNode::compute_wrapped_radius() const {
+     if (reached_from_source == nullptr) {
+         return 0;
+     }
+-    int32_t total = 0;
++    cumulative_time_int total = 0;
+     auto r = region_that_arrived;
+     while (r != region_that_arrived_top) {
+         total += r->radius.y_intercept();
+--- a/src/pymatching/sparse_blossom/flooder/detector_node.h
++++ b/src/pymatching/sparse_blossom/flooder/detector_node.h
+@@ -12,6 +12,8 @@
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
+
++// ChromaLift modification: retain accumulated radii at the solver's time width.
++
+ #ifndef PYMATCHING_FILL_MATCH_DETECTOR_NODE_H
+ #define PYMATCHING_FILL_MATCH_DETECTOR_NODE_H
+
+@@ -51,7 +53,7 @@
+     GraphFillRegion* region_that_arrived_top;
+     /// Stores the latest value of `compute_wrapped_radius` so it doesn't need to be recomputed
+     /// as much. Updated whenever region_that_arrived_top changes.
+-    int32_t wrapped_radius_cached;
++    cumulative_time_int wrapped_radius_cached;
+     /// Of the detection events within the owning region, which one is this node linked to.
+     DetectorNode* reached_from_source;
+     /// Which observables are crossed, travelling from this node to the source
+@@ -95,7 +97,7 @@
+     /// sum of the radius of (always frozen) not-top-level regions containing this node. It is a
+     /// useful intermediate value for quickly computing the local radius of the node, because it
+     /// accounts for everything except the (potentially varying) top level region.
+-    int32_t compute_wrapped_radius() const;
++    cumulative_time_int compute_wrapped_radius() const;
+
+     /// It works out the local radius of the node, but bounds it to not go beyond the given bounding
+     /// region. This is useful for understanding the internal structure of the blossoms.
