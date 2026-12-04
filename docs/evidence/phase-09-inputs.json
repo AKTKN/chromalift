@@ -1,0 +1,458 @@
+{
+  "ablation_settings": {
+    "A0": {
+      "beam_width": 32,
+      "conditional_relift_depth": 0,
+      "correlation_beam_width": 4,
+      "correlation_rounds": 0,
+      "early_stopping": true,
+      "ensemble_size": 1,
+      "final_score": "css_base",
+      "perturbation_alpha": 1.0,
+      "relift_depth": 0
+    },
+    "A1": {
+      "beam_width": 32,
+      "conditional_relift_depth": 0,
+      "correlation_beam_width": 4,
+      "correlation_rounds": 0,
+      "early_stopping": true,
+      "ensemble_size": 1,
+      "final_score": "global_fault_mwe",
+      "perturbation_alpha": 1.0,
+      "relift_depth": 0
+    },
+    "A2": {
+      "beam_width": 32,
+      "conditional_relift_depth": 0,
+      "correlation_beam_width": 4,
+      "correlation_rounds": 0,
+      "early_stopping": true,
+      "ensemble_size": 12,
+      "final_score": "global_fault_mwe",
+      "perturbation_alpha": 1.0,
+      "relift_depth": 0
+    },
+    "A3": {
+      "beam_width": 32,
+      "conditional_relift_depth": 0,
+      "correlation_beam_width": 4,
+      "correlation_rounds": 0,
+      "early_stopping": true,
+      "ensemble_size": 1,
+      "final_score": "global_fault_mwe",
+      "perturbation_alpha": 1.0,
+      "relift_depth": 2
+    },
+    "A4": {
+      "beam_width": 32,
+      "conditional_relift_depth": 0,
+      "correlation_beam_width": 4,
+      "correlation_rounds": 0,
+      "early_stopping": true,
+      "ensemble_size": 12,
+      "final_score": "global_fault_mwe",
+      "perturbation_alpha": 1.0,
+      "relift_depth": 2
+    },
+    "A5": {
+      "beam_width": 32,
+      "conditional_relift_depth": 0,
+      "correlation_beam_width": 4,
+      "correlation_rounds": 1,
+      "early_stopping": true,
+      "ensemble_size": 1,
+      "final_score": "global_fault_mwe",
+      "perturbation_alpha": 1.0,
+      "relift_depth": 0
+    },
+    "A6": {
+      "beam_width": 32,
+      "conditional_relift_depth": 2,
+      "correlation_beam_width": 4,
+      "correlation_rounds": 1,
+      "early_stopping": true,
+      "ensemble_size": 12,
+      "final_score": "global_fault_mwe",
+      "perturbation_alpha": 1.0,
+      "relift_depth": 2
+    }
+  },
+  "cpu_affinity": 4,
+  "cpu_name": "13th Gen Intel(R) Core(TM) i7-13700H",
+  "native_threads": 1,
+  "phase_08_commit": "d1857dc4b71829d75aa277f52c16f9e7b9c7498f",
+  "points": [
+    {
+      "detectors": 18,
+      "effective_perturbation_seed": 8434201261154823959,
+      "nonzero_detector_rows": 7,
+      "nonzero_observable_rows": 2,
+      "observables": 1,
+      "paired_input_sha256": "18004ab9e820e10b19ef60dda333af52f6015882921879df8dfd0207029cf585",
+      "parameters": {
+        "distance": 3,
+        "memory_basis": "X",
+        "p": 0.001,
+        "rounds": 3
+      },
+      "raw_dem_sha256": "01fdff803de92f1750ba0bf321822e90962420c34a708a39c9acd6530cd914fd",
+      "raw_matrix_sha256": "aaba3344c325d478695494378b4e30fee25f5e62afd779410279169102ea556c",
+      "raw_mechanisms": 273,
+      "recipe": "color/666/color-code-stim-tri-optimal",
+      "sample_set_id": "aa8a5d904ec09c783fbaf807021c3a47972f236113d7c08686a8fb93c217ad4a",
+      "shots": 32,
+      "source_id": "199e2d36c08bb910afc4d91ad119551e14ff3c195c740a9b472972a055c76343",
+      "support_policies": {
+        "strict": {
+          "model_sha256": "6066ffd50700a57523e552b0f90434cf12510fa97bf9c9b5e978aadbc1191c2d",
+          "scientific_sha256": "cff1f093b56a39004a35ca4b5182bad0a2d53d2e1ce025642d9cf4aee9555339",
+          "status": "measured"
+        }
+      }
+    },
+    {
+      "detectors": 18,
+      "effective_perturbation_seed": 772543388905033660,
+      "nonzero_detector_rows": 6,
+      "nonzero_observable_rows": 1,
+      "observables": 1,
+      "paired_input_sha256": "f150108b68e37258b2c5d1acac80e613222c71c545f4d77c381c962df5eb770e",
+      "parameters": {
+        "distance": 3,
+        "memory_basis": "Z",
+        "p": 0.001,
+        "rounds": 3
+      },
+      "raw_dem_sha256": "c1d6113205d86cb42d8af504ef2ed141dfe1c5e42b8948bf428ad547f1b7dea2",
+      "raw_matrix_sha256": "f289593b5fb697d20577fb5f81c984905a22fe60192e6923340bd4ac72137541",
+      "raw_mechanisms": 277,
+      "recipe": "color/666/color-code-stim-tri-optimal",
+      "sample_set_id": "8df7b306552a4bed72d2d58481f7e822d755e01de56d99cd356eaedb6d031143",
+      "shots": 32,
+      "source_id": "d7a8c8126ef90059aab63b999cd1afbe8198bc8ee60626e9f34250cec7198548",
+      "support_policies": {
+        "strict": {
+          "model_sha256": "83b0119c176fb6e0219475438edfc937dc08a8b86eb82ada72fcf71b7949a035",
+          "scientific_sha256": "280927196a5c5bb57a1be46be7ebf5965c530f47e7f055cfb516a4bce36d3a67",
+          "status": "measured"
+        }
+      }
+    },
+    {
+      "detectors": 90,
+      "effective_perturbation_seed": 4501769736923392721,
+      "nonzero_detector_rows": 22,
+      "nonzero_observable_rows": 6,
+      "observables": 1,
+      "paired_input_sha256": "69c0180694a1980ff2a1313a0b3560dbb3c465e60471fb2fe518cf2a64e687d0",
+      "parameters": {
+        "distance": 5,
+        "memory_basis": "X",
+        "p": 0.001,
+        "rounds": 5
+      },
+      "raw_dem_sha256": "0d55631a942026c8d2fcae4870e0c0161ca66d543d2ebd7d0850a95eac8b155d",
+      "raw_matrix_sha256": "5e0217950c737b9bd61482848aa50835ea76bf7ecac0ea5797ad7b71230d6bd4",
+      "raw_mechanisms": 2142,
+      "recipe": "color/666/color-code-stim-tri-optimal",
+      "sample_set_id": "bb150592408003f508c3382ab1daffc45824b277e87b782635cfa4c90c8b4885",
+      "shots": 32,
+      "source_id": "e2952010760a3fa69b0546a34d0dee1af2d040a8e0862e471fb67a2e0e5b5dab",
+      "support_policies": {
+        "strict": {
+          "model_sha256": "e9e8e47a52ff62f6bac505f8a607e5324ccc14a67c5bcd1f355611fdf26f1d10",
+          "scientific_sha256": "7981e8900b3faa28c1cdc96ccab42b922e6071903124f17884deac05ecafa26e",
+          "status": "measured"
+        }
+      }
+    },
+    {
+      "detectors": 90,
+      "effective_perturbation_seed": 2488766457117492057,
+      "nonzero_detector_rows": 21,
+      "nonzero_observable_rows": 3,
+      "observables": 1,
+      "paired_input_sha256": "efb8bb11cb0a4a71d6d891346d77404c89147e6d6d98a02cea7fca55730f7d7b",
+      "parameters": {
+        "distance": 5,
+        "memory_basis": "Z",
+        "p": 0.001,
+        "rounds": 5
+      },
+      "raw_dem_sha256": "b6ced7ab41c80734a0844431161b585835a26f5df222741f25a3f92cf5089a8b",
+      "raw_matrix_sha256": "168f1644dd1f9c28b38c43e14a4fce802491e93e1997528403f801c79b608a17",
+      "raw_mechanisms": 2146,
+      "recipe": "color/666/color-code-stim-tri-optimal",
+      "sample_set_id": "e4bcad065ab09aeb6766b471a460429f51cd9c6a07fd44808386f084f6e00445",
+      "shots": 32,
+      "source_id": "a9087ef94aa9ad5a77044583593ba8e0dd4b786d63d5b4bf59370a32ba36ab5a",
+      "support_policies": {
+        "strict": {
+          "model_sha256": "6733b64e38dcc9152b24cb3e038b8e61eaf709e99a96929c831096a199c4b4a7",
+          "scientific_sha256": "3a81a1e214122b435c35e15310df1e8cdc709f8c3293f257000f6cd2dbc4de67",
+          "status": "measured"
+        }
+      }
+    },
+    {
+      "detectors": 252,
+      "effective_perturbation_seed": 7955980576632734924,
+      "nonzero_detector_rows": 31,
+      "nonzero_observable_rows": 6,
+      "observables": 1,
+      "paired_input_sha256": "20751ba65ac428a68f75402183d2333d7c7cd5995925b50aa454ee94a63f2579",
+      "parameters": {
+        "distance": 7,
+        "memory_basis": "X",
+        "p": 0.001,
+        "rounds": 7
+      },
+      "raw_dem_sha256": "b10dfc7aae2e8e10381698408473ae790e6b63252f1bd7fb97140dacd78fbab8",
+      "raw_matrix_sha256": "d39fb2576bdc81bec77f7ce94d80abd6c2cc6eacfbf285fee0c79ac90579a482",
+      "raw_mechanisms": 7576,
+      "recipe": "color/666/color-code-stim-tri-optimal",
+      "sample_set_id": "637169803fbe9c7ac2e022f3b9ce2461aee36435aa07a8178171b3d865cfb512",
+      "shots": 32,
+      "source_id": "8e954822c9a5f1c3919d143f24d6de5938fd96a595dba1127d46e2981331d2f8",
+      "support_policies": {
+        "strict": {
+          "model_sha256": "c3921def54028dfba0a606858ef3f33380f10fcc9628ab95ce9281913b558341",
+          "scientific_sha256": "6b8a804c8cb67a4304266d87d07e5ab9b773e46f587eb44173415cfdeb11bcb4",
+          "status": "measured"
+        }
+      }
+    },
+    {
+      "detectors": 252,
+      "effective_perturbation_seed": 7586743814723452222,
+      "nonzero_detector_rows": 28,
+      "nonzero_observable_rows": 9,
+      "observables": 1,
+      "paired_input_sha256": "058b1f04fdb9b62bb158225bb660fcf0559fb88d89a7c021ea3bbbd4285ae516",
+      "parameters": {
+        "distance": 7,
+        "memory_basis": "Z",
+        "p": 0.001,
+        "rounds": 7
+      },
+      "raw_dem_sha256": "7397e8338f9455fdab59393a03501a4113cbb5c87b0995a129250fdd0a00951a",
+      "raw_matrix_sha256": "a8ce71da61a9a885295890ec09e094f92477c03e685b3b1f905db3389b4cceee",
+      "raw_mechanisms": 7584,
+      "recipe": "color/666/color-code-stim-tri-optimal",
+      "sample_set_id": "f98fc73b84d5675ea23894a919c83dccd3fe1e984aadcf7ec27e232dec92b0b8",
+      "shots": 32,
+      "source_id": "4aba31e949559e1ac819d397ed8d4b18fc78d3ae785cc89338af09a2785c0f63",
+      "support_policies": {
+        "strict": {
+          "model_sha256": "1d6084703b07e7bf2325598f2666e14e3b47cdc3462a59230522fa60d1d2e751",
+          "scientific_sha256": "e0ecdb57612b4b79d80d60112392551ec38f1a0726b52b249e9da2cd4e83156e",
+          "status": "measured"
+        }
+      }
+    },
+    {
+      "detectors": 18,
+      "effective_perturbation_seed": 8329589421596255622,
+      "nonzero_detector_rows": 6,
+      "nonzero_observable_rows": 0,
+      "observables": 1,
+      "paired_input_sha256": "33df2d7abfdb09d84e31cc9603cfcacb8dee2317e6dba9572ee83d361aa2a706",
+      "parameters": {
+        "distance": 3,
+        "memory_basis": "X",
+        "p": 0.0005,
+        "rounds": 3
+      },
+      "raw_dem_sha256": "6e409283fd9f3429921633b8c3731cf3639231cb4ef5f04ad780aaf3f4350db3",
+      "raw_matrix_sha256": "a8b374b6e0a060d5d580f17604ce33e527831b0a25b4c34daec9ddd1afb3c2fb",
+      "raw_mechanisms": 273,
+      "recipe": "color/666/color-code-stim-tri-optimal",
+      "sample_set_id": "74d358d7f902db1c0d7331e82c503da808f540a017cc858206e2ac7159cfb5ed",
+      "shots": 32,
+      "source_id": "8f102c694742d7f19ab9f215ecbeacbfc8f583affeb0cd9c9fc7fe0bb56fca94",
+      "support_policies": {
+        "strict": {
+          "model_sha256": "316e65423d0f350e170fb7491c1f6e781ae7641b659538116c665203f45aab5a",
+          "scientific_sha256": "7e10cd8ce82960bf4286319d371b0eceb9956dd93b27d58ca9c6419761e55452",
+          "status": "measured"
+        }
+      }
+    },
+    {
+      "detectors": 18,
+      "effective_perturbation_seed": 3564199318016454720,
+      "nonzero_detector_rows": 3,
+      "nonzero_observable_rows": 0,
+      "observables": 1,
+      "paired_input_sha256": "30d8e3df7db4c4e8b6486a14ea463b517a902a8d37eb93bffd3b810ca17dec2d",
+      "parameters": {
+        "distance": 3,
+        "memory_basis": "Z",
+        "p": 0.0005,
+        "rounds": 3
+      },
+      "raw_dem_sha256": "36b6259cc749b3e70112c5b5ecb7cf3d9f66c26c766fc535507f1fa303951cb2",
+      "raw_matrix_sha256": "947f7a6dc1db73959c8446fe7bb28ca535dbe2d68eb0563364a36f574e9b95a6",
+      "raw_mechanisms": 277,
+      "recipe": "color/666/color-code-stim-tri-optimal",
+      "sample_set_id": "f388eac818955673a8f9196e884cb638905c301ffe137c7e146b5be459abfe6d",
+      "shots": 32,
+      "source_id": "f0003fe25a627da5590d46c4356a7638808bd00ca689365ff619dfc7c58b13c8",
+      "support_policies": {
+        "strict": {
+          "model_sha256": "d36dd7c767e9658723b6e0fd2f89437bed47da57a14619e1f7082138789956cd",
+          "scientific_sha256": "982ea4c898bcd9d6afae0da41fc4e9d271c58fc54c7f5d16fe1b7d88729fae79",
+          "status": "measured"
+        }
+      }
+    },
+    {
+      "detectors": 67,
+      "effective_perturbation_seed": 1096359018961242876,
+      "nonzero_detector_rows": 15,
+      "nonzero_observable_rows": 9,
+      "observables": 1,
+      "paired_input_sha256": "5a9508eb73e1b9380cfe04c454a716da52c81d46f50ce00130c37d690eaccd61",
+      "parameters": {
+        "distance": 5,
+        "memory_basis": "X",
+        "p": 0.001,
+        "rounds": 3
+      },
+      "raw_dem_sha256": "c3f51b81a38e7a887b7a12e527b7dcc824f617a53da40b4ce6c3c73b8e8b98d1",
+      "raw_matrix_sha256": "094c9d04ed4407f4dc9fbf2bb7d5f255a8c6664d5a97c42702b7c305164e5975",
+      "raw_mechanisms": 1256,
+      "recipe": "color/666/clorco-middle-out-uniform",
+      "sample_set_id": "55b63125d9e92748559a86db9a15a6c3157fe838f400459cdb0c2d80a560ecd2",
+      "shots": 32,
+      "source_id": "d81f18505504343276f3ac088bb94ccfe56aab2af36ccfe48e571bfb767da83d",
+      "support_policies": {
+        "strict": {
+          "model_sha256": "00a4b6894b4878c872f3232159477a423629fa3da1075f17505b01c6fb909f51",
+          "scientific_sha256": "b23a62bc56f1bbc7618956e197bd0b68c2cfb0d6ebfb92251b222bd0c4cdd678",
+          "status": "measured"
+        }
+      }
+    },
+    {
+      "detectors": 65,
+      "effective_perturbation_seed": 5477812489659227494,
+      "nonzero_detector_rows": 17,
+      "nonzero_observable_rows": 9,
+      "observables": 1,
+      "paired_input_sha256": "126747ae7d8b799a0d36c0d56657f2189248cc56a6f04dc9174b6b2be7ff4965",
+      "parameters": {
+        "distance": 5,
+        "memory_basis": "Z",
+        "p": 0.001,
+        "rounds": 3
+      },
+      "raw_dem_sha256": "19a4bfc30d272b32fdbeb3cdc2517aacff2380e395d8b59e94aa8261f6497ddc",
+      "raw_matrix_sha256": "baa36736858e96cc40635c18bd0143876a2d8cda078ae230cbe259a5fe47c839",
+      "raw_mechanisms": 1298,
+      "recipe": "color/666/clorco-middle-out-uniform",
+      "sample_set_id": "d33f1a97df420afdf0d34b3301575bac7cb53a4bec1f15f5ca535517034941ec",
+      "shots": 32,
+      "source_id": "7cf19101c5515b0f2c7150816449bcd6719e5a595e459a1a5bdabf67a92d06da",
+      "support_policies": {
+        "strict": {
+          "model_sha256": "f088ac49bb397cad2c7e1d1560a3a93c66b3bbb20b172a5d9b379d89edda367d",
+          "scientific_sha256": "335aad7535c0536dbe2f85d5608d9c24a173f727034826968a0df36a55d2abb5",
+          "status": "measured"
+        }
+      }
+    },
+    {
+      "detectors": 54,
+      "effective_perturbation_seed": 2186014502941670689,
+      "nonzero_detector_rows": 15,
+      "nonzero_observable_rows": 8,
+      "observables": 1,
+      "paired_input_sha256": "9759b96ac708e0f7e063a2b2056e3aad8843342ad5629c78398290511cefee7b",
+      "parameters": {
+        "distance": 5,
+        "memory_basis": "X",
+        "p": 0.001,
+        "rounds": 3
+      },
+      "raw_dem_sha256": "822a9b57f03833029e0eb01f157ae9b2a951f3f2f876b7862aeafd1dd78ed2e0",
+      "raw_matrix_sha256": "c6d286bcbfc34ff8f8bf384e8bfda4dad512c1b6b21b7750632e9ea2b3ee9db4",
+      "raw_mechanisms": 1734,
+      "recipe": "color/666/clorco-superdense-uniform",
+      "sample_set_id": "6b1c687b16eded11e0761ee109f72e8df4ef6266c2b23f5cee231c3c7ee13414",
+      "shots": 32,
+      "source_id": "6c70e1ba1c6f20505585b2c20313fec91e8c881fa98c8ad48cd36bc3f3dcf575",
+      "support_policies": {
+        "lee_compatible": {
+          "model_sha256": "cc5e4e2b15c33972ee0f37298a142b60364b41314ade9f8d26156eaf788b8001",
+          "scientific_sha256": "43d55d97af875877f728149dbaf201d869eca4e04e3ed97615c3dfeb7811da87",
+          "status": "measured"
+        },
+        "strict": {
+          "detail": {
+            "message": "Non-graphlike CSS source 1 in X sector, red color, with 2 Stage 1 and 3 Stage 2 endpoints",
+            "type": "ValueError"
+          },
+          "scientific_sha256": "3d8c83125a3d936d4d77db4ccc6fe58ab58f5a0e405fc4212c91fa26bc30583a",
+          "status": "structural_rejection"
+        }
+      }
+    },
+    {
+      "detectors": 54,
+      "effective_perturbation_seed": 11487678736392576747,
+      "nonzero_detector_rows": 16,
+      "nonzero_observable_rows": 2,
+      "observables": 1,
+      "paired_input_sha256": "3f63d4801aae0750608e2fcd3cb795014b385b5b06675329d1aa986e650872c0",
+      "parameters": {
+        "distance": 5,
+        "memory_basis": "Z",
+        "p": 0.001,
+        "rounds": 3
+      },
+      "raw_dem_sha256": "feffffc1b2106dd6503a64ab862dd38f164cc1cab9015de41d21493861fbe04a",
+      "raw_matrix_sha256": "02cc60bf47a33e3e494e561cc3a19378edd72cf561053c88b29ed9e96a76274f",
+      "raw_mechanisms": 1394,
+      "recipe": "color/666/clorco-superdense-uniform",
+      "sample_set_id": "357520a8cb46cd81b4c3518433bca91ea6205cbf43b735358bc8b9d0ff3f6dd7",
+      "shots": 32,
+      "source_id": "c124a87af95343d406896635a00ef57b921ba7edd09f6eb28d6d6527357dfecc",
+      "support_policies": {
+        "lee_compatible": {
+          "model_sha256": "e320b5aaf17c77340e29c45bc4d55295b79477799ad2749e7a39fd36c596cfab",
+          "scientific_sha256": "3c7c68019771d644703735eddd200c7ca4498715cc0f03ee29374e0cfd9b5a63",
+          "status": "measured"
+        },
+        "strict": {
+          "detail": {
+            "message": "Non-graphlike CSS source 29 in X sector, red color, with 1 Stage 1 and 3 Stage 2 endpoints",
+            "type": "ValueError"
+          },
+          "scientific_sha256": "d15c502392511788a0bc3986834eb3a6ce84d46d73009c2b40a051857f26212f",
+          "status": "structural_rejection"
+        }
+      }
+    }
+  ],
+  "private_pymatching_commit": "6f63b2b9474ba0fa7e511fe52bffdce858a06984",
+  "process_peak_rss_kib_phase_08": 139580,
+  "process_peak_rss_kib_phase_09": 137456,
+  "python": "3.12.16",
+  "repeats": 3,
+  "requested_perturbation_seed": 108195,
+  "sampling_seed": 275317,
+  "schema_version": 1,
+  "scientific_sha256": "5f0a9083f7aec04ce915d0bd5036ba28134dec889ef11487a560d2077d79f390",
+  "timing_boundary": "perf_counter_ns around standalone from_dem and prediction-only decode_batch. Sampling, evaluation, detailed diagnostics and serialization are outside these intervals.",
+  "versions": {
+    "chromalift": "0.1.0",
+    "numpy": "2.5.5",
+    "qec-benchmark-catalog": "0.0.1",
+    "qec-decoder-sim": "0.1.0",
+    "scipy": "1.18.1",
+    "stim": "1.16.0"
+  },
+  "whole_batch_warmups_per_repeat": 1
+}

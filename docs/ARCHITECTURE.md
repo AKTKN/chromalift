@@ -1,69 +1,102 @@
-# Native architecture and API contract
+# Native architecture and API
 
 ## Repository boundaries
 
-`qec-benchmark-catalog` owns circuits, raw DEM artifacts, recipe metadata, source pins and provenance. `qec-decoder-sim` owns evaluation/sampling, general DEM preparation, worker scheduling, paired statistics, campaign storage and PBS. `chromalift` owns the color-code decoder algorithm. `color_code_softoutput` and its modified dependencies are read-only regression references. ChromaLift must install and run without either sibling package; only the optional simulator adapter imports qec-decoder-sim. No circuit or data source paths baked into runtime.
+`qec-benchmark-catalog` owns circuits, raw DEM artifacts, recipe metadata,
+and provenance. `qec-decoder-sim` owns shared DEM preparation, physical
+sampling, evaluation, worker scheduling, campaign storage and PBS.
+ChromaLift owns color-model compilation and decoding. The standalone package uses
+NumPy and Stim. The optional simulator adapter imports
+`qec_decoder_sim`. The old `color_code_softoutput` workflow supplies
+read-only references. [Source inventory](SOURCES.md) · [Simulator integration](INTEGRATION.md)
 
-## Native ownership and layout
+## Native modules
 
-Build a private C++ extension `_chromalift` using CMake + pybind11 + scikit-build-core. Choose C++ standard/toolchain compatible with the pinned fork and document exact tested versions. Do not expose private PyMatching symbols through the extension; prefer static link/hidden visibility and symbol/namespace isolation as required by verified build. Standard `pymatching` and `chromobius` must remain importable in the same interpreter in either order. Vendoring is allowed only after verifying license, provenance, precise commit and patch set (see SOURCES.md); do not install a globally modified PyMatching in place of the normal package.
+`_chromalift` is a C++20 extension built with CMake, pybind11 and
+scikit-build-core. The bundled Sparse Blossom translation units are
+compiled into a private static library with hidden symbols and a private
+namespace. The Linux extension exports its Python initialization symbol.
+Stock PyMatching and Chromobius coexist with it in the same interpreter.
+[Backend and quantization](decisions/0002-native-matching.md) · [Third-party notices](../THIRD_PARTY_NOTICES.md)
 
-Proposed structure (filenames may change for cohesive code, not responsibilities):
+| Module | Responsibility |
+| --- | --- |
+| `src/chromalift/_model.py` and `cpp/bindings/model.cc` | Transport the annotated Stim DEM, original fault ordering and explicit observable bases to the native compiler. |
+| `cpp/dem` | Build the raw model, sparse CSS projection and static color topologies. Validate detector and observable identities over GF(2). |
+| `cpp/matching` | Solve a generic parity T-join. Return stable edge IDs, feasibility, quantized objective and floating cost. Handle fixed bits and signed offsets. |
+| `cpp/decoder/baseline.cc` | Generate and rescore CSS candidates in an explicit sector and prior context. Own each color's restriction and lift workspaces. |
+| `cpp/search` | Derive Stage 1 weights, project and cache relifts, deduplicate canonical supports, prune beams and run the fixed-budget search. |
+| `cpp/correlation` | Derive target-sector priors from an exact opposite support and generate candidates with that context. |
+| `cpp/scoring/joint_scorer.cc` | Reconstruct raw faults for a fixed pair, verify parity, and return the original-domain score and selected observables. |
+| `cpp/decoder/decoder.cc` and `cpp/bindings/decoder.cc` | Validate inputs, dispatch native shots and return predictions and optional telemetry. |
 
-```
-src/chromalift/
-  __init__.py, decoder.py, config.py
-  integrations/qec_decoder_sim.py  # optional protocol adapter
-  integrations/sinter.py           # optional, only if useful/verified
-cpp/
-  bindings/                         # strict Python/native conversion
-  dem/                              # GlobalDem, DetectorMetadata, CssProjection,
-                                    # ColorDecomposition, compiler / provenance
-  matching/                         # MatchingEngine, GraphTopology, WeightContext,
-                                    # signed-weight and dynamic solver operations
-  search/                           # Candidate, CandidateBeam, Perturbation,
-                                    # ReliftOperator, SearchPolicy, BudgetPolicy
-  correlation/                      # ConditionalPriorEngine, JointScorer,
-                                    # CorrelatedCandidateGenerator
-  decoder/                          # CompiledModel, DecoderWorkspace, Decoder
-third_party/                        # pinned backend, notices, documented patchset
- tests/{cpp,python,regression,integration,fixtures}/
- benchmarks/                        # small native/profile benchmarks
- docs/, prompts/, agents/
-```
+## Model, workspace and score identities
 
-Source tree has empty placeholders in the archive; Phase 01 creates real build/config/source files. Never leave an importable fake implementation or untested illustrative code as the decoder. Keep optional reference/testing Python outside production search.
+The native `CompiledModel` is immutable. It holds original fault IDs,
+probabilities and detector and observable supports, the CSS projection
+and its bidirectional lineage, the ordered color stage graphs, and the
+provenance of each graph edge. The model hash binds the normalized raw
+DEM digest, observable bases and support policy. The implementation
+receipt identifies the native extension, backend build and runtime
+dependencies separately. A simulator matrix model also has its own
+manifest hash. [Projection](decisions/0003-dem-projection.md) · [Protocol artifacts](decisions/0009-simulator-protocol.md)
 
-## Static versus dynamic state
+Each decoder owns its two base sector workspaces and, in global mode,
+a raw reconstruction workspace. A mutex serializes use of those mutable
+solvers within one decoder instance. Prepared workers construct separate
+instances. Stage 1 perturbations use explicit shot and stream IDs; the
+next base member restores the original weights. Conditional generation
+uses the fixed priors of its target context and the model's immutable
+graphs and source maps. Relift and joint reconstruction caches live
+within the current shot or its active context.
+[Stage 1 RNG](decisions/0005-stage1-perturbation.md) · [Relift cache](decisions/0006-cross-color-relift.md)
 
-`CompiledModel` immutable, shared/read-only: input fingerprint, global H0/O0/p0, original mechanism IDs, detector/observable metadata, Q and sparse inverse adjacency, canonical CSS domains, stage graph topologies for each sigma/color, source/edge alignment, base weights, graph support status. Include mapping from physical detector indices to sector rows, and from sector observables to original output indices. Validate all dimensions and identities during compilation. Preserve versioned model identity (including preprocessing, coordinate semantics, filtering policy, weights and upstream backend identity). No mutable search state hidden in static graph object.
+A CSS `Candidate` carries sorted source IDs, observable parity, a finite
+CSS ranking score, generation color and member, relift depth, and
+generation or rescore status. `ConditionalCandidates` associates its
+beam with the immutable conditioning support and prior identity. The
+`JointScorer` evaluates one pair under the original raw model and
+returns its raw fault support and score. The joint search only compares
+scores from that model, and keeps pair identity as both sector supports.
+The integer matching objective and the floating score of the returned
+support are both available to diagnostics.
+[Conditional priors](decisions/0007-conditional-priors.md) · [Joint search and score](decisions/0008-joint-search.md)
 
-`DecoderWorkspace` per concurrent decode worker: stage solver handles, weight slots, touched-index tracking, parity scratch buffers, candidate support storage and hash maps, context-scoped caches, raw reconstruction solver, counters. Reuse allocations safely across shots. A decoder instance may initially serialize access to one workspace; explicit thread-safe independent workspaces if adding parallelism. No data races or process-global RNG. Prefer sparse index lists and packed `uint64_t` parity bitsets; support hashing with equality checks. Stage-1 projection can XOR adjacency lists for active sources; do not allocate dense matrices per candidate. `H` and `Q` sparse by construction; use sparse validation for large models, exhaustive for small fixtures.
+## Public API and batch execution
 
-`MatchingEngine` consumes compiled graph/explicit parity syndrome/weight context and returns edge/fault IDs, feasibility, matched quantized objective, and counters. It knows nothing about Python, beam or logical-gap search. `WeightContext` owns immutable identity and base/conditional weights; temporary perturbation weight updates cannot leak into Stage 2 or later shots. `Candidate` stores canonical CSS support, syndrome validity, predicted observables, score with typed domain, and origin (operator, member, sector, color, depth, parent/context). Do not compare scores from different domains/contexts. `CandidateBeam` owns deterministic ranking and dedup, preserving equal-score distinct states when retained. `JointScorer` produces feasibility, reconstructed raw support and original-domain score; it does not choose search steps.
+```python
+from chromalift import Decoder
 
-`SearchPolicy` orchestrates operators through explicit state and `BudgetPolicy`. Initial policy uses fixed parameter caps and convergence/no-new-state rule. `Decoder` validates input, dispatches per shot, collects output, and translates errors. Keep mechanism-independent observables/classification and score calculation separate from candidate generation. See EXTENSIBILITY.md for future stopping strategy seams. No class-constrained decoder/gap computation yet.
-
-## Public API (planned)
-
-```
-import chromalift
-
-decoder = chromalift.Decoder.from_dem(
-    dem,  # stim.DetectorErrorModel
-    ensemble_size=12, perturbation_alpha=1.0, perturbation_seed=0,
-    beam_width=32, relift_depth=2, correlation_rounds=1,
-    correlation_beam_width=4, conditional_relift_depth=2,
-    final_score="global_fault_mwe", early_stopping=True,
-    # observable metadata when not inferable, via documented keyword
+decoder = Decoder.from_dem(
+    dem,
+    observable_bases=("Z",),
+    ensemble_size=12,
+    perturbation_alpha=1.0,
+    perturbation_seed=0,
+    beam_width=32,
+    relift_depth=2,
+    correlation_rounds=1,
+    correlation_beam_width=4,
+    conditional_relift_depth=2,
+    final_score="global_fault_mwe",
+    early_stopping=True,
 )
 predictions = decoder.decode_batch(detector_samples, shot_ids=global_ids)
 ```
 
-Return contiguous boolean predictions of shape `(N,num_observables)` in original ordering. Support `(0,m)` empty batch with appropriate output. Validate binary data BEFORE narrowing/casting. Native accepts stable raw sparse arrays or canonical Stim DEM serialization plus explicit metadata. Python may flatten and marshal through Stim at construction; all scientific transformations, graph construction, candidate search, reweighting and scoring are native. Do not add a second generic DEM manager in Python. A canonical input boundary may support `DemMatrixModel` arrays (with original IDs and metadata), but standalone `from_dem` must remain independent of simulator. Prefer one native call per batch, release GIL after input lifetime/ownership checks, reacquire to create outputs. No native worker may hold borrowed Python buffers after their lifetime.
+This example uses the full defaults and one Z-memory observable.
+`decode_batch` accepts binary Boolean or integer arrays in original
+detector order. It validates values before narrowing and returns a
+contiguous Boolean array in observable order, including the correct
+shape for an empty batch. Absolute nonnegative int64 shot IDs preserve
+perturbation replay across batch boundaries. Omitted IDs restart at zero
+in each call. A global shot whose initial beam contains no feasible
+pair raises `NoFeasiblePairError`.
 
-Expose a typed detailed result only when needed by integration/testing: predictions, optional original-domain corrections, validity/failure reason, per-shot counters, correction-weight information with variable domain/model hash. Standard prediction-only call must not silently return an invalid correction. For unsupported or infeasible shots, define typed exception / validity result behavior; adapter must follow actual platform failure/denominator contracts. No soft-output fields. Configuration and model identity are immutable/read-only after construction; diagnostics on demand with bounded storage. No fake default behavior before Phase 07.
-
-## Extension interfaces
-
-Separate (1) deterministic/stochastic candidate generators, (2) conditioning contexts, (3) correction and observable classification, (4) score evaluators, (5) search strategy and frontier, (6) budget and stopping policy, (7) telemetry. This allows a future class-aware frontier and a different stopping policy without altering DEM compiler or backend; exact details in EXTENSIBILITY.md. Avoid abstraction for unrelated hypothetical decoder families. Implement interfaces only to the extent exercised by current fixed-budget search.
+Bindings copy the input into native-owned buffers before releasing the
+GIL and reacquire it to construct the result. The standard interface
+returns predictions. The private detailed trace gives the retained
+supports and decisions for debugging. The compact metrics path supplies
+scalar score and work columns to the simulator. Both diagnostic paths
+run the same fixed search as prediction-only decoding.
+[Public scoring modes](../README.md#legacy-css-baseline) · [Search extension boundary](EXTENSIBILITY.md)

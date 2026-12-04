@@ -40,6 +40,12 @@ An omitted `correlation_rounds` resolves to zero for `css_base`. Positive rounds
 
 The decoder exposes `search_policy` as `chromalift-joint/1` or `chromalift-css/1`, and `weight_convention` as `pm24-log-odds/fixed-zero/1`. Record the model hash, resolved configuration, and shot IDs for reproducible runs. [Relift cache scope](docs/decisions/0006-cross-color-relift.md) · [Conditional prior domain](docs/decisions/0007-conditional-priors.md)
 
+## Simulator and verification
+
+The optional protocol 2 adapter runs the same native decoder in `qec-decoder-sim`. The integration guide covers offline preparation, raw and CSS score artifacts, paired runs, local resume, and PBS script generation. [Simulator guide](docs/INTEGRATION.md)
+
+The release check records the supported Lee and Clorco circuit cases, exact before-and-after output checks, and timing on the tested Linux build. The paired rows and commands are reproducible from the installed catalog and simulator revisions. [Release and profiling evidence](docs/evidence/phase-09.md)
+
 ## Development
 
 Build with Python 3.11 or newer, CMake 3.18 or newer, and a C++20 compiler.
@@ -57,6 +63,12 @@ cmake --build build/native --parallel 4
 ctest --test-dir build/native --output-on-failure
 python -m pytest tests/python
 ```
+
+Build a local source distribution or wheel with `python -m build`. To
+exercise the installed extension, install the resulting wheel into a
+separate environment and run pytest from outside the checkout. Catalog
+and simulator integration tests use the versions in the source inventory.
+[Source inventory](docs/SOURCES.md)
 
 See the design and contribution references for decoder development. [Repository instructions](AGENTS.md) · [Requirements](docs/REQUIREMENTS.md) · [Algorithm](docs/ALGORITHM.md) · [Architecture](docs/ARCHITECTURE.md) · [Simulator integration](docs/INTEGRATION.md) · [Validation](docs/VALIDATION.md)
 

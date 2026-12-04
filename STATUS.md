@@ -1,6 +1,6 @@
 # Implementation status
 
-The full native search is published. The simulator adapter passes standalone comparisons, offline paired campaign and resume checks, and local PBS dry-run generation.
+The full native search and simulator adapter are published. The final graph allocation change passes the paired before-and-after grid, installed release tests, and native sanitizers.
 
 Status values: `NOT_STARTED`, `IN_PROGRESS`, `TEST_FAILED`, `TESTED_COMMIT_READY`, `COMMITTED_PUSH_PENDING`, `BLOCKED`, `VERIFIED_PUSHED` (use `VERIFIED_PUSHED` only after remote verification, which is recorded in the next durable receipt; see workflow).
 
@@ -14,8 +14,8 @@ Status values: `NOT_STARTED`, `IN_PROGRESS`, `TEST_FAILED`, `TESTED_COMMIT_READY
 | 05 | Cross-color relift and beam search | VERIFIED_PUSHED | [Phase 05 evidence](docs/evidence/phase-05.md) |
 | 06 | Conditional prior and correlated candidates | VERIFIED_PUSHED | [Phase 06 evidence](docs/evidence/phase-06.md) |
 | 07 | Global fault scorer and full search policy | VERIFIED_PUSHED | [Phase 07 evidence](docs/evidence/phase-07.md) |
-| 08 | Simulator adapter and paired integration | TESTED_COMMIT_READY | [Phase 08 evidence](docs/evidence/phase-08.md) |
-| 09 | Profiling, regression, release readiness | NOT_STARTED | - |
+| 08 | Simulator adapter and paired integration | VERIFIED_PUSHED | [Phase 08 evidence](docs/evidence/phase-08.md) |
+| 09 | Profiling, regression, release readiness | TESTED_COMMIT_READY | [Phase 09 evidence](docs/evidence/phase-09.md) |
 
 ## Workspace / dependency inventory
 
@@ -45,6 +45,8 @@ Phase 05 was verified on public `main` at 19:09 JST on 2026-12-04. [Cross-color 
 Phase 06 was verified on public `main` at 19:16 JST on 2026-12-04. [Conditional prior commit](https://github.com/AKTKN/chromalift/commit/d5898f41d24ed8749722152e5c8c16209bcdc001)
 
 Phase 07 was verified on public `main` at 19:24 JST on 2026-12-04. [Joint raw score commit](https://github.com/AKTKN/chromalift/commit/209cc1599e5f2d9a733a37b734981a652bfd5d1f)
+
+Phase 08 was verified on public `main` at 19:34 JST on 2026-12-04. [Simulator adapter commit](https://github.com/AKTKN/chromalift/commit/d1857dc4b71829d75aa277f52c16f9e7b9c7498f)
 
 ## Blockers / deviations
 

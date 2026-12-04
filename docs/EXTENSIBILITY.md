@@ -1,11 +1,65 @@
-# Future extension: logical-class-aware adaptive search
+# Search extension boundary
 
-The user anticipates later reducing ChromaLift's decoding time using weight differences between logical classes (logical/complementary gaps). **Do not implement or evaluate this feature in the current phases.** No comparative redecoding, gap computation, forced logical class, soft-output, thresholds, or post-selection. No runtime overhead for unused future functionality.
+The current release uses fixed-budget candidate generation and ranks
+complete correction supports. It provides feasible corrections and
+evaluated scores for the states the search visits. The configured
+global beam can prune a logical class, and equal-score candidates with
+the same observable parity can lead to different future lifts. A later
+class-aware budget would need an explicit objective and a stated
+guarantee for the candidates or classes it considers.
 
-The current decoder already needs `Ocss e` and/or `O0 f` to form its predicted observables. Keep classification as a pure, independent operation on candidate support, with a compact observable bit vector, rather than embedding it in `MatchingEngine`. Preserve typed score (`css_base`, `css_conditional`, `global_fault_mwe` or verified equivalent), model/weight-context identity, feasibility, and candidate provenance. Keep scoring separate from ordering/pruning; the current policy is global top-B, not per-class top-B. Never deduplicate only on class, because equal-class candidates have different projections. Do not claim current beams retain the best candidate of every logical class.
+## Current policy and diagnostics
 
-Use an internal composable search-policy boundary. Operators generate valid candidates under explicit context; a candidate sink/frontier controls deduplication and ranking; the search controller calls fixed-budget/stopping rules based on state; scoring returns objective and reconstruction independently. The current stop rule reads bounded counters and frontier-change information only. Matching backend should expose stable edge support and generic parity-syndrome solve; do not hard-code a stopping threshold, logical class, or gap assumption into graph traversal. A pure configuration-based budget policy should be callable at expansion boundaries (after ensemble member, relift layer, conditional context, full sweep). Keep enough state in workspace to resume an expansion within the same shot if a later policy requires it, without forcing persistence of all intermediate candidates. A future policy may need an alternate-class frontier, a class-constrained candidate generator, or a certified lower bound; those are future tasks, not implied by merely adding a score comparator.
+`decode_sector_beam` collects the candidates from the bounded ensemble
+in `SectorDecoder::generate_ensemble`. `search_relift` expands a fixed
+support frontier through `ReliftOperator` and stops at the depth cap or a
+completed, unchanged support frontier. `search_joint` processes a
+bounded number of opposite-sector hypotheses per direction and sweeps
+over the retained pair frontier. Its rank uses `JointScorer` results.
+Pair feasibility and score come from the scorer, and deterministic
+support and origin ordering govern the current beams.
+[Relift policy](decisions/0006-cross-color-relift.md) · [Joint policy](decisions/0008-joint-search.md)
 
-One plausible future mathematical quantity is a difference between best known scores in two distinct logical classes, but the present retained candidate set does not ensure each class has been visited or optimized. No value of such a difference is emitted or used in this implementation. When later work begins, specify the search guarantee and intended objective (min-weight versus posterior mass) explicitly.
+The controller loops read configured budgets, completed expansions and
+retained support identity. Optional diagnostics collect stage counts,
+scores and retained states along the same loops. The prediction-only,
+fixed-width metrics and detailed trace paths have the same scientific
+settings and RNG inputs. Replays of the installed Phase 08 and Phase 09
+wheels compared all three paths on the same 24 distance-3 rows per
+memory basis in all seven ablations. Within each wheel the 336 case
+rows had identical predictions, and detailed and compact results agreed
+exactly on ranking scores and both matching call counts.
+[Installed protocol tests](../tests/integration/test_simulator_adapter.py)
 
-Phase 09 architecture review must show which current interfaces would change for a new search policy (ideally search/budget modules and a future separate class-constraint generator), and demonstrate that fixed-budget policy is unaffected by optional diagnostic counters. No dummy `compute_gap()` or public feature flag for unimplemented behavior.
+## Interfaces for a later policy
+
+- Initial generation in `cpp/decoder/decoder.cc` and
+  `cpp/decoder/baseline.cc` is the control point for a policy that may
+  stop between ensemble members. Such a policy would preserve the base
+  member and the shot, stream, draw order and member position of every
+  stochastic attempt it uses.
+- `search_relift` in `cpp/search/beam.cc` is the control point for
+  selecting the next relift layer or retaining a different frontier.
+  `ReliftOperator` remains a fixed-context lift and cache. The lift
+  receives physical syndrome and the canonical projected restriction
+  support.
+- `search_joint` in `cpp/search/joint_search.cc` owns the directional
+  schedule, context selection, raw pair cache, ranking and sweep stop.
+  A future policy can put its decision at those expansion boundaries.
+  A resumable policy would need explicit cursors and a retained frontier
+  and context. The current fixed search keeps its state within the shot
+  call.
+- Observable parities are already part of `Candidate` and `JointScore`.
+  A later classifier can read those values separately from matching.
+  Any later class-constrained generator would belong at the candidate
+  generation boundary. `MatchingEngine` operates on parity syndromes
+  and stable edge IDs, and `JointScorer` evaluates the given pair under
+  the original raw objective.
+
+A stopping criterion based on class scores would need to specify how
+scores in distinct classes are found, whether its target is minimum
+weight or posterior mass, and what can be concluded about classes that
+the beam prunes. The score and weight context stay attached to each
+candidate, so a policy operating across conditional contexts can use
+the common raw-domain scorer for comparisons.
+[Native architecture](ARCHITECTURE.md)

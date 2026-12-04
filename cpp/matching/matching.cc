@@ -159,6 +159,21 @@ struct MatchingEngine::Impl {
     void rebuild_workspace() {
         pm::MatchingGraph matching_graph(topology_->num_nodes(), 0);
         pm::SearchGraph search_graph(topology_->num_nodes());
+        // Every compiled adjacency slot is inserted once, including the boundary slot.
+        for (std::size_t node = 0; node < groups_by_slot_.size(); ++node) {
+            const auto degree = groups_by_slot_[node].size();
+            auto& matching = matching_graph.nodes[node];
+            matching.neighbors.reserve(degree);
+            matching.neighbor_weights.reserve(degree);
+            matching.neighbor_observables.reserve(degree);
+            matching.neighbor_implied_weights.reserve(degree);
+            auto& search = search_graph.nodes[node];
+            search.neighbors.reserve(degree);
+            search.neighbor_weights.reserve(degree);
+            search.neighbor_observable_indices.reserve(degree);
+            search.neighbor_markers.reserve(degree);
+            search.neighbor_implied_weights.reserve(degree);
+        }
         for (const auto& group : groups_) {
             const auto [first, second] = group.endpoints;
             if (second == kBoundary) {
@@ -169,6 +184,9 @@ struct MatchingEngine::Impl {
                 search_graph.add_edge(first, second, 0, {});
             }
         }
+        // ChromaLift inserts empty implied-weight rules. Drop their staging map before
+        // the vendor move constructor copies it.
+        matching_graph.edges_to_implied_weights_unconverted.clear();
         workspace_ = std::make_unique<pm::Mwpm>(
             pm::GraphFlooder(std::move(matching_graph)), pm::SearchFlooder(std::move(search_graph)));
         apply_weights();
