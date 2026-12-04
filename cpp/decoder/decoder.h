@@ -11,11 +11,13 @@
 
 #include "decoder/baseline.h"
 #include "dem/model.h"
+#include "search/perturbation.h"
 
 namespace chromalift {
 
 struct SectorTrace {
     std::size_t selected_color = kNoIndex;
+    std::size_t selected_member = kNoIndex;
     std::vector<ColorAttempt> attempts;
 };
 
@@ -31,15 +33,18 @@ struct DecodeResult {
 
 class Decoder final {
 public:
-    explicit Decoder(std::shared_ptr<const CompiledModel> model);
+    Decoder(std::shared_ptr<const CompiledModel> model, PerturbationConfig perturbation);
 
     const CompiledModel& model() const { return *model_; }
-    DecodeResult decode_batch(std::size_t shots, std::span<const std::uint8_t> samples, bool trace);
+    const PerturbationConfig& perturbation() const { return perturbation_; }
+    std::pair<std::size_t, std::size_t> workspace_builds() const;
+    DecodeResult decode_batch(std::span<const std::uint8_t> samples, std::span<const std::int64_t> shot_ids, bool trace);
 
 private:
     const std::shared_ptr<const CompiledModel> model_;
+    const PerturbationConfig perturbation_;
     std::array<SectorDecoder, 2> sectors_;
-    std::mutex mutex_;
+    mutable std::mutex mutex_;
 };
 
 }  // namespace chromalift

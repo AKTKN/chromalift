@@ -72,18 +72,23 @@ void sort_xor(std::vector<std::size_t>& indices) {
 }  // namespace
 
 bool better_candidate(const Candidate& first, const Candidate& second) {
-    return std::tie(first.css_score, first.support, first.color) <
-           std::tie(second.css_score, second.support, second.color);
+    return std::tie(first.css_score, first.support, first.color, first.member) <
+           std::tie(second.css_score, second.support, second.color, second.member);
 }
 
 struct SectorDecoder::Impl {
-    Impl(const SectorProjection& sector, const std::array<ColorDecomposition, 3>& colors)
-        : sector_(sector), colors_{ColorWorkspace(sector, colors[0]), ColorWorkspace(sector, colors[1]),
-                                    ColorWorkspace(sector, colors[2])},
+    Impl(const SectorProjection& sector, const std::array<ColorDecomposition, 3>& colors,
+         PerturbationConfig perturbation)
+        : sector_(sector), perturbation_(perturbation), effective_members_(perturbation.effective_members()),
+          colors_{ColorWorkspace(sector, colors[0]), ColorWorkspace(sector, colors[1]),
+                  ColorWorkspace(sector, colors[2])},
           restriction_residual_(sector.detector_ids.size()) {
         for (std::size_t color = 0; color < colors_.size(); ++color) {
             if (colors_[color].model.color != color) {
                 throw std::invalid_argument("Expected color decompositions in red, green, blue order");
+            }
+            if (effective_members_ > 1) {
+                validate_stage1_perturbation(colors_[color].model.stage1_priors, perturbation_.alpha);
             }
         }
         css_weights_.reserve(sector.variables.size());
@@ -110,11 +115,12 @@ struct SectorDecoder::Impl {
         return colors_[color];
     }
 
-    void set_odd_rows(std::span<const std::uint8_t> syndrome, std::span<const std::size_t> detector_ids) {
-        odd_rows_.clear();
+    void set_odd_rows(std::span<const std::uint8_t> syndrome, std::span<const std::size_t> detector_ids,
+                      std::vector<std::size_t>& odd_rows) {
+        odd_rows.clear();
         for (std::size_t row = 0; row < detector_ids.size(); ++row) {
             if (syndrome[detector_ids[row]] != 0) {
-                odd_rows_.push_back(row);
+                odd_rows.push_back(row);
             }
         }
     }
@@ -163,27 +169,74 @@ struct SectorDecoder::Impl {
             return std::nullopt;
         }
         const auto& color = work.model;
-        set_odd_rows(syndrome, color.lift_detector_ids);
+        set_odd_rows(syndrome, color.lift_detector_ids, lift_odd_rows_);
         const auto virtual_start = color.lift_detector_ids.size();
         for (const auto edge : restriction_edges) {
-            odd_rows_.push_back(virtual_start + edge);
+            lift_odd_rows_.push_back(virtual_start + edge);
         }
-        const auto match = work.lift.solve(odd_rows_);
+        const auto match = work.lift.solve(lift_odd_rows_);
         if (!match.feasible) {
             return std::nullopt;
         }
         return reconstruct(color, syndrome, match);
     }
 
+    ColorAttempt generate_member(ColorWorkspace& work, std::span<const std::uint8_t> syndrome,
+                                 std::size_t member) {
+        ColorAttempt attempt;
+        attempt.color = work.model.color;
+        attempt.member = member;
+        auto match = work.restriction.solve(restriction_odd_rows_);
+        if (!match.feasible) {
+            return attempt;
+        }
+        attempt.restriction_feasible = true;
+        attempt.restriction_weight = match.quantized_weight;
+        attempt.restriction_edges = std::move(match.edge_ids);
+        attempt.lift_called = !work.excludes_fixed;
+        attempt.candidate = solve_lift(work, syndrome, attempt.restriction_edges);
+        if (attempt.candidate) {
+            attempt.candidate->member = member;
+        }
+        return attempt;
+    }
+
     ColorAttempt generate(std::size_t color, std::span<const std::uint8_t> syndrome) {
         auto& work = validate_input(color, syndrome);
-        set_odd_rows(syndrome, work.model.restriction_detector_ids);
-        auto match = work.restriction.solve(odd_rows_);
-        if (!match.feasible) {
-            return {};
+        work.restriction.restore_base_weights();
+        set_odd_rows(syndrome, work.model.restriction_detector_ids, restriction_odd_rows_);
+        return generate_member(work, syndrome, 0);
+    }
+
+    std::vector<ColorAttempt> generate_ensemble(std::size_t color, std::span<const std::uint8_t> syndrome,
+                                               std::uint64_t shot_id) {
+        auto& work = validate_input(color, syndrome);
+        work.restriction.restore_base_weights();
+        set_odd_rows(syndrome, work.model.restriction_detector_ids, restriction_odd_rows_);
+        std::vector<ColorAttempt> attempts;
+        attempts.reserve(effective_members_);
+        attempts.push_back(generate_member(work, syndrome, 0));
+        if (effective_members_ == 1) {
+            return attempts;
         }
-        auto candidate = solve_lift(work, syndrome, match.edge_ids);
-        return {true, std::move(match.edge_ids), std::move(candidate)};
+
+        const auto stream = 3 * static_cast<std::uint64_t>(sector_.basis) + color;
+        auto generator = stage1_generator(perturbation_.seed, shot_id, stream);
+        for (std::size_t member = 1; member < effective_members_; ++member) {
+            sample_stage1_weights(work.model.stage1_priors, perturbation_.alpha, generator, active_weights_);
+            work.restriction.set_active_weights(active_weights_);
+            attempts.push_back(generate_member(work, syndrome, member));
+        }
+        return attempts;
+    }
+
+    std::pair<std::size_t, std::size_t> workspace_builds() const {
+        std::pair<std::size_t, std::size_t> builds{};
+        for (const auto& work : colors_) {
+            builds.first += work.restriction.workspace_builds();
+            builds.second += work.lift.workspace_builds();
+        }
+        return builds;
     }
 
     std::optional<Candidate> lift(std::size_t color, std::span<const std::uint8_t> syndrome,
@@ -218,16 +271,21 @@ struct SectorDecoder::Impl {
     }
 
     const SectorProjection& sector_;
+    PerturbationConfig perturbation_;
+    std::size_t effective_members_;
     std::array<ColorWorkspace, 3> colors_;
     std::vector<double> css_weights_;
     std::vector<std::size_t> fixed_ones_;
-    std::vector<std::size_t> odd_rows_;
+    std::vector<std::size_t> restriction_odd_rows_;
+    std::vector<std::size_t> lift_odd_rows_;
+    std::vector<double> active_weights_;
     std::vector<std::uint8_t> restriction_residual_;
     std::vector<std::uint8_t> verification_residual_;
 };
 
-SectorDecoder::SectorDecoder(const SectorProjection& sector, const std::array<ColorDecomposition, 3>& colors)
-    : impl_(std::make_unique<Impl>(sector, colors)) {}
+SectorDecoder::SectorDecoder(const SectorProjection& sector, const std::array<ColorDecomposition, 3>& colors,
+                             PerturbationConfig perturbation)
+    : impl_(std::make_unique<Impl>(sector, colors, perturbation)) {}
 
 SectorDecoder::~SectorDecoder() = default;
 
@@ -235,9 +293,19 @@ ColorAttempt SectorDecoder::generate(std::size_t color, std::span<const std::uin
     return impl_->generate(color, syndrome);
 }
 
+std::vector<ColorAttempt> SectorDecoder::generate_ensemble(std::size_t color,
+                                                          std::span<const std::uint8_t> syndrome,
+                                                          std::uint64_t shot_id) {
+    return impl_->generate_ensemble(color, syndrome, shot_id);
+}
+
 std::optional<Candidate> SectorDecoder::lift(std::size_t color, std::span<const std::uint8_t> syndrome,
                                              std::span<const std::size_t> restriction_edges) {
     return impl_->lift(color, syndrome, restriction_edges);
+}
+
+std::pair<std::size_t, std::size_t> SectorDecoder::workspace_builds() const {
+    return impl_->workspace_builds();
 }
 
 }  // namespace chromalift

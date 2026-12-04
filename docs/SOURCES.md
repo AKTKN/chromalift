@@ -58,11 +58,12 @@ build and benchmark. [Third-party notices](../THIRD_PARTY_NOTICES.md), [Phase 00
   provides reference behavior for raw-to-CSS mapping. Its optional BP
   negative-log transform belongs to that research workflow. [Pinned projection source](https://github.com/AKTKN/color-code-stim/blob/7eef18bcef15aeb8e766a5a7c6a462fddfae2bf7/src/color_code_stim/dem_utils/global_dem.py).
 - **AKTKN/PyMatching** at `ed05dab890fd498fb3461dbde037edac9b130efa` is
-  the Apache-2.0 research fork checkout. Its `40ef9296f1d73aa4d629460bdc80bcf57bb1f7b5`
-  commit added Stage 1 reweighting, solver reuse, and a shot-keyed random
-  stream. `0f143d6f9bb2683de5e8872fd6586f56065d0d22` added an explicit BP
-  probability clipping mode. Both serve as research references.
-  [Reference perturbation](https://github.com/AKTKN/PyMatching/commit/40ef9296f1d73aa4d629460bdc80bcf57bb1f7b5), [BP clipping](https://github.com/AKTKN/PyMatching/commit/0f143d6f9bb2683de5e8872fd6586f56065d0d22), [fork license](https://github.com/AKTKN/PyMatching/blob/ed05dab890fd498fb3461dbde037edac9b130efa/LICENSE).
+  the Apache-2.0 research fork checkout. ChromaLift adapts the Stage 1
+  seed and weight law from `40ef9296f1d73aa4d629460bdc80bcf57bb1f7b5`
+  in its own search code. `0f143d6f9bb2683de5e8872fd6586f56065d0d22`
+  defines the fork's optional BP probability-clipping scheme. The optional
+  historical probe records the actual import and module digest separately
+  from the embedded solver pin. [Reference perturbation](https://github.com/AKTKN/PyMatching/commit/40ef9296f1d73aa4d629460bdc80bcf57bb1f7b5), [BP clipping](https://github.com/AKTKN/PyMatching/commit/0f143d6f9bb2683de5e8872fd6586f56065d0d22), [fork license](https://github.com/AKTKN/PyMatching/blob/40ef9296f1d73aa4d629460bdc80bcf57bb1f7b5/LICENSE), [perturbation decision](decisions/0005-stage1-perturbation.md).
 
 ## Recording a source update
 

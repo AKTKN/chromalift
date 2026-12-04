@@ -19,6 +19,8 @@ predictions = decoder.decode_batch(detector_samples)
 
 Predictions are boolean rows in original observable order. The baseline selects a CSS correction independently in each basis and verifies the full syndrome before returning its prediction. [Baseline selection and reference comparison](docs/decisions/0004-baseline-selection.md)
 
+Set `ensemble_size=12`, `perturbation_alpha=1.0` and `perturbation_seed=0` on `from_dem` to generate candidates with Stage 1 perturbation. Pass the same per-row `shot_ids` to `decode_batch` when splitting or reordering the data. Stage 2 and `css_base` selection use the original priors. [Perturbation law and replay](docs/decisions/0005-stage1-perturbation.md)
+
 ## Development
 
 Build with Python 3.11 or newer, CMake 3.18 or newer, and a C++20 compiler.

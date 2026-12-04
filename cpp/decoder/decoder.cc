@@ -19,31 +19,43 @@ std::shared_ptr<const CompiledModel> require_model(std::shared_ptr<const Compile
 }
 
 std::optional<Candidate> decode_sector(SectorDecoder& decoder, std::span<const std::uint8_t> syndrome,
-                                       SectorTrace* trace) {
+                                       std::uint64_t shot_id, SectorTrace* trace) {
     std::optional<Candidate> best;
     for (std::size_t color = 0; color < 3; ++color) {
-        auto attempt = decoder.generate(color, syndrome);
-        if (attempt.candidate && (!best || better_candidate(*attempt.candidate, *best))) {
-            best = trace ? attempt.candidate : std::move(attempt.candidate);
-        }
-        if (trace) {
-            trace->attempts.push_back(std::move(attempt));
+        for (auto& attempt : decoder.generate_ensemble(color, syndrome, shot_id)) {
+            if (attempt.candidate && (!best || better_candidate(*attempt.candidate, *best))) {
+                best = trace ? attempt.candidate : std::move(attempt.candidate);
+            }
+            if (trace) {
+                trace->attempts.push_back(std::move(attempt));
+            }
         }
     }
     if (trace && best) {
         trace->selected_color = best->color;
+        trace->selected_member = best->member;
     }
     return best;
 }
 
 }  // namespace
 
-Decoder::Decoder(std::shared_ptr<const CompiledModel> model)
+Decoder::Decoder(std::shared_ptr<const CompiledModel> model, PerturbationConfig perturbation)
     : model_(require_model(std::move(model))),
-      sectors_{SectorDecoder(model_->projection.sectors[0], model_->colors[0]),
-               SectorDecoder(model_->projection.sectors[1], model_->colors[1])} {}
+      perturbation_(perturbation),
+      sectors_{SectorDecoder(model_->projection.sectors[0], model_->colors[0], perturbation_),
+               SectorDecoder(model_->projection.sectors[1], model_->colors[1], perturbation_)} {}
 
-DecodeResult Decoder::decode_batch(std::size_t shots, std::span<const std::uint8_t> samples, bool trace) {
+std::pair<std::size_t, std::size_t> Decoder::workspace_builds() const {
+    const std::lock_guard lock(mutex_);
+    const auto [x1, x2] = sectors_[0].workspace_builds();
+    const auto [z1, z2] = sectors_[1].workspace_builds();
+    return {x1 + z1, x2 + z2};
+}
+
+DecodeResult Decoder::decode_batch(std::span<const std::uint8_t> samples,
+                                   std::span<const std::int64_t> shot_ids, bool trace) {
+    const auto shots = shot_ids.size();
     const auto num_detectors = model_->raw.detectors.size();
     const auto num_observables = model_->raw.observable_bases.size();
     if ((num_detectors && shots > std::numeric_limits<std::size_t>::max() / num_detectors) ||
@@ -53,6 +65,9 @@ DecodeResult Decoder::decode_batch(std::size_t shots, std::span<const std::uint8
     if (samples.size() != shots * num_detectors ||
         std::ranges::any_of(samples, [](auto sample) { return sample > 1; })) {
         throw std::invalid_argument("Expected a binary detector batch in original detector order");
+    }
+    if (std::ranges::any_of(shot_ids, [](auto id) { return id < 0; })) {
+        throw std::invalid_argument("Shot IDs must be nonnegative");
     }
 
     const std::lock_guard lock(mutex_);
@@ -73,7 +88,8 @@ DecodeResult Decoder::decode_batch(std::size_t shots, std::span<const std::uint8
                 syndrome.push_back(samples[row * num_detectors + detector]);
             }
             auto* sector_trace = trace ? &result.traces[row].sectors[sector] : nullptr;
-            const auto best = decode_sector(sectors_[sector], syndrome, sector_trace);
+            const auto best = decode_sector(sectors_[sector], syndrome, static_cast<std::uint64_t>(shot_ids[row]),
+                                            sector_trace);
             if (!best) {
                 const auto* basis = projected.basis == Basis::X ? "X" : "Z";
                 throw std::invalid_argument("No valid CSS correction for batch row " + std::to_string(row) +

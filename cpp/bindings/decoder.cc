@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <utility>
 
@@ -16,10 +17,13 @@ using namespace pybind11::literals;
 namespace chromalift {
 namespace {
 
-py::dict candidate_record(std::size_t color, const ColorAttempt& attempt) {
+py::dict candidate_record(const ColorAttempt& attempt) {
     const auto& candidate = attempt.candidate;
-    py::dict record("color"_a=color, "restriction_feasible"_a=attempt.restriction_feasible,
-                    "restriction_edges"_a=attempt.restriction_edges, "lift_feasible"_a=candidate.has_value());
+    py::dict record("color"_a=attempt.color, "member"_a=attempt.member,
+                    "restriction_feasible"_a=attempt.restriction_feasible,
+                    "restriction_edges"_a=attempt.restriction_edges, "lift_feasible"_a=candidate.has_value(),
+                    "lift_called"_a=attempt.lift_called);
+    record["restriction_weight"] = attempt.restriction_feasible ? py::cast(attempt.restriction_weight) : py::none();
     record["support"] = candidate ? py::cast(candidate->support) : py::none();
     record["observables"] = candidate ? py::cast(candidate->observables) : py::none();
     record["css_score"] = candidate ? py::cast(candidate->css_score) : py::none();
@@ -31,36 +35,54 @@ py::list trace_records(const std::vector<ShotTrace>& traces) {
     py::list records;
     for (const auto& shot : traces) {
         py::dict sectors;
+        std::size_t stage1_calls = 0;
+        std::size_t stage2_calls = 0;
         for (std::size_t index = 0; index < shot.sectors.size(); ++index) {
             const auto& sector = shot.sectors[index];
             py::list candidates;
-            for (std::size_t color = 0; color < sector.attempts.size(); ++color) {
-                candidates.append(candidate_record(color, sector.attempts[color]));
+            for (const auto& attempt : sector.attempts) {
+                ++stage1_calls;
+                stage2_calls += attempt.lift_called;
+                candidates.append(candidate_record(attempt));
             }
             py::object selected = sector.selected_color == kNoIndex ? py::none() : py::cast(sector.selected_color);
-            sectors[index == 0 ? "X" : "Z"] = py::dict("selected_color"_a=selected, "candidates"_a=candidates);
+            py::dict sector_record("selected_color"_a=selected, "candidates"_a=candidates);
+            if (sector.selected_member != kNoIndex) {
+                sector_record["selected_member"] = sector.selected_member;
+            }
+            sectors[index == 0 ? "X" : "Z"] = std::move(sector_record);
         }
-        records.append(py::dict("sectors"_a=sectors, "css_score"_a=shot.css_score));
+        records.append(py::dict("sectors"_a=sectors, "css_score"_a=shot.css_score,
+                                "stage1_calls"_a=stage1_calls, "stage2_calls"_a=stage2_calls));
     }
     return records;
 }
 
-std::pair<py::array_t<bool>, DecodeResult> decode(Decoder& decoder, const py::array& samples, bool trace) {
+std::pair<py::array_t<bool>, DecodeResult> decode(Decoder& decoder, const py::array& samples,
+                                                const py::array& shot_ids, bool trace) {
     const auto detector_count = decoder.model().raw.detectors.size();
     if (samples.ndim() != 2 || static_cast<std::size_t>(samples.shape(1)) != detector_count ||
         !samples.dtype().is(py::dtype::of<std::uint8_t>()) || !(samples.flags() & py::array::c_style)) {
         throw py::value_error("Expected a contiguous uint8 matrix in original detector order");
     }
     const auto shots = samples.shape(0);
+    if (shot_ids.ndim() != 1 || shot_ids.shape(0) != shots ||
+        !shot_ids.dtype().is(py::dtype::of<std::int64_t>()) || !(shot_ids.flags() & py::array::c_style)) {
+        throw py::value_error("Expected one contiguous int64 shot ID per detector row");
+    }
     const auto size = static_cast<std::size_t>(samples.size());
     std::vector<std::uint8_t> owned(size);
+    std::vector<std::int64_t> ids(static_cast<std::size_t>(shots));
     if (size) {
         std::copy_n(static_cast<const std::uint8_t*>(samples.data()), size, owned.data());
+    }
+    if (shots) {
+        std::copy_n(static_cast<const std::int64_t*>(shot_ids.data()), shots, ids.data());
     }
     DecodeResult result;
     {
         py::gil_scoped_release release;
-        result = decoder.decode_batch(static_cast<std::size_t>(shots), owned, trace);
+        result = decoder.decode_batch(owned, ids, trace);
     }
 
     const auto observable_count = static_cast<py::ssize_t>(decoder.model().raw.observable_bases.size());
@@ -71,20 +93,53 @@ std::pair<py::array_t<bool>, DecodeResult> decode(Decoder& decoder, const py::ar
     return {std::move(predictions), std::move(result)};
 }
 
+std::vector<double> perturbation_weights(const std::vector<double>& probabilities, double alpha,
+                                        std::uint64_t seed, std::uint64_t shot, std::uint64_t stream,
+                                        std::size_t member) {
+    if (!std::isfinite(alpha) || alpha < 0.0 || alpha > 1.0) {
+        throw py::value_error("perturbation_alpha must be finite and in [0, 1]");
+    }
+    std::vector<ParityPrior> priors;
+    std::vector<double> weights;
+    for (const double probability : probabilities) {
+        priors.push_back(ParityPrior::from_probability(probability));
+    }
+    if (member == 0 || alpha == 0) {
+        for (const auto prior : priors) {
+            if (prior.minority > 0) {
+                weights.push_back(prior.log_odds());
+            }
+        }
+        return weights;
+    }
+    validate_stage1_perturbation(priors, alpha);
+    auto rng = stage1_generator(seed, shot, stream);
+    for (std::size_t j = 0; j < member; ++j) {
+        sample_stage1_weights(priors, alpha, rng, weights);
+    }
+    return weights;
+}
+
 }  // namespace
 
 void bind_decoder(py::module_& module) {
     py::class_<Decoder>(module, "_Decoder")
-        .def(py::init([](std::shared_ptr<CompiledModel> model) {
-            return std::make_unique<Decoder>(std::move(model));
-        }), "model"_a)
-        .def("decode_batch", [](Decoder& decoder, const py::array& samples) {
-            return decode(decoder, samples, false).first;
-        }, "samples"_a)
-        .def("decode_batch_details", [](Decoder& decoder, const py::array& samples) {
-            auto [predictions, outcome] = decode(decoder, samples, true);
+        .def(py::init([](std::shared_ptr<CompiledModel> model, std::size_t members, double alpha, std::uint64_t seed) {
+            return std::make_unique<Decoder>(std::move(model), PerturbationConfig{members, alpha, seed});
+        }), "model"_a, "ensemble_size"_a, "perturbation_alpha"_a, "perturbation_seed"_a)
+        .def_property_readonly("ensemble_size", [](const Decoder& decoder) { return decoder.perturbation().ensemble_size; })
+        .def_property_readonly("perturbation_alpha", [](const Decoder& decoder) { return decoder.perturbation().alpha; })
+        .def_property_readonly("perturbation_seed", [](const Decoder& decoder) { return decoder.perturbation().seed; })
+        .def("workspace_builds", &Decoder::workspace_builds)
+        .def("decode_batch", [](Decoder& decoder, const py::array& samples, const py::array& shot_ids) {
+            return decode(decoder, samples, shot_ids, false).first;
+        }, "samples"_a, "shot_ids"_a)
+        .def("decode_batch_details", [](Decoder& decoder, const py::array& samples, const py::array& shot_ids) {
+            auto [predictions, outcome] = decode(decoder, samples, shot_ids, true);
             return py::make_tuple(std::move(predictions), trace_records(outcome.traces));
-        }, "samples"_a);
+        }, "samples"_a, "shot_ids"_a);
+    module.def("_stage1_weights", &perturbation_weights, "probabilities"_a, "alpha"_a, "seed"_a,
+               "shot_id"_a, "stream_id"_a, "member"_a);
 }
 
 }  // namespace chromalift

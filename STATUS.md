@@ -1,6 +1,6 @@
 # Implementation status
 
-The catalog prerequisite, matching foundation and DEM compiler are published. The standalone `css_base` decoder has passed its native and matched-reference checks.
+The baseline decoder is published. Native Stage 1 perturbation has passed the pinned random-law, fresh-solver and shot-ID replay checks.
 
 Status values: `NOT_STARTED`, `IN_PROGRESS`, `TEST_FAILED`, `TESTED_COMMIT_READY`, `COMMITTED_PUSH_PENDING`, `BLOCKED`, `VERIFIED_PUSHED` (use `VERIFIED_PUSHED` only after remote verification, which is recorded in the next durable receipt; see workflow).
 
@@ -9,8 +9,8 @@ Status values: `NOT_STARTED`, `IN_PROGRESS`, `TEST_FAILED`, `TESTED_COMMIT_READY
 | 00 | Catalog tri-optimal / Chromobius notation | VERIFIED_PUSHED | [Phase 00 evidence](docs/evidence/phase-00.md) |
 | 01 | Standalone build and native matching backend | VERIFIED_PUSHED | [Phase 01 evidence](docs/evidence/phase-01.md) |
 | 02 | Native DEM, CSS projection and color decomposition | VERIFIED_PUSHED | [Phase 02 evidence](docs/evidence/phase-02.md) |
-| 03 | Native baseline concatenated matching | TESTED_COMMIT_READY | [Phase 03 evidence](docs/evidence/phase-03.md) |
-| 04 | Native Stage 1 perturbation | NOT_STARTED | - |
+| 03 | Native baseline concatenated matching | VERIFIED_PUSHED | [Phase 03 evidence](docs/evidence/phase-03.md) |
+| 04 | Native Stage 1 perturbation | TESTED_COMMIT_READY | [Phase 04 evidence](docs/evidence/phase-04.md) |
 | 05 | Cross-color relift and beam search | NOT_STARTED | - |
 | 06 | Conditional prior and correlated candidates | NOT_STARTED | - |
 | 07 | Global fault scorer and full search policy | NOT_STARTED | - |
@@ -35,6 +35,8 @@ The initial ChromaLift scaffold was verified on public `main` at 18:29 JST. [Pub
 Phase 01 was verified on public `main` at 18:40 JST on 2026-12-04. [Native matching foundation commit](https://github.com/AKTKN/chromalift/commit/51f5307922a4b443831d75315276912abbe0d6b9)
 
 Phase 02 was verified on public `main` at 18:48 JST on 2026-12-04. [Native DEM compiler commit](https://github.com/AKTKN/chromalift/commit/26164df92ee0c9eea8c6554c233ed4f7ee0cbf93)
+
+Phase 03 was verified on public `main` at 18:55 JST on 2026-12-04. [Native baseline commit](https://github.com/AKTKN/chromalift/commit/da29d6580bd81389284d8a6797754a1f7603a14d)
 
 ## Blockers / deviations
 

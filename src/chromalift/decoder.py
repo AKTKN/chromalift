@@ -1,6 +1,8 @@
 """Standalone color-code decoder API."""
 
 from collections.abc import Iterable
+import math
+from numbers import Integral, Real
 
 import numpy as np
 import stim
@@ -9,12 +11,36 @@ from ._chromalift import _CompiledModel, _Decoder
 from ._model import compile_model
 
 
-class Decoder:
-    """Ordinary three-color concatenated matching with CSS-prior selection."""
+def _checked_integer(value, *, name: str, low: int, high: int) -> int:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, Integral):
+        raise TypeError(f"{name} must be an integer")
+    if not low <= value <= high:
+        raise ValueError(f"{name} must be in [{low}, {high}]")
+    return int(value)
 
-    def __init__(self, model: _CompiledModel):
+
+class Decoder:
+    """Three-color concatenated matching with CSS-prior selection."""
+
+    def __init__(
+        self,
+        model: _CompiledModel,
+        ensemble_size: int = 1,
+        perturbation_alpha: float = 1.0,
+        perturbation_seed: int = 0,
+    ):
+        ensemble_size = _checked_integer(
+            ensemble_size, name="ensemble_size", low=1, high=np.iinfo(np.intp).max
+        )
+        perturbation_seed = _checked_integer(
+            perturbation_seed, name="perturbation_seed", low=0, high=(1 << 64) - 1
+        )
+        if isinstance(perturbation_alpha, (bool, np.bool_)) or not isinstance(perturbation_alpha, Real):
+            raise TypeError("perturbation_alpha must be a real number")
+        if not 0 <= perturbation_alpha <= 1 or not math.isfinite(perturbation_alpha):
+            raise ValueError("perturbation_alpha must be finite and in [0, 1]")
         self._model = model
-        self._decoder = _Decoder(model)
+        self._decoder = _Decoder(model, ensemble_size, float(perturbation_alpha), perturbation_seed)
 
     @classmethod
     def from_dem(
@@ -24,11 +50,19 @@ class Decoder:
         observable_bases: Iterable[str] | None = None,
         support_policy: str = "strict",
         final_score: str = "css_base",
+        ensemble_size: int = 1,
+        perturbation_alpha: float = 1.0,
+        perturbation_seed: int = 0,
     ) -> "Decoder":
         """Compile a raw DEM with Chromobius coordinates and explicit observable bases."""
         if final_score != "css_base":
-            raise ValueError("final_score must be css_base for baseline decoding")
-        return cls(compile_model(dem, observable_bases=observable_bases, support_policy=support_policy))
+            raise ValueError("final_score must be css_base")
+        return cls(
+            compile_model(dem, observable_bases=observable_bases, support_policy=support_policy),
+            ensemble_size,
+            perturbation_alpha,
+            perturbation_seed,
+        )
 
     @property
     def num_detectors(self) -> int:
@@ -46,6 +80,22 @@ class Decoder:
     def final_score(self) -> str:
         return "css_base"
 
+    @property
+    def ensemble_size(self) -> int:
+        return self._decoder.ensemble_size
+
+    @property
+    def perturbation_alpha(self) -> float:
+        return self._decoder.perturbation_alpha
+
+    @property
+    def perturbation_seed(self) -> int:
+        return self._decoder.perturbation_seed
+
+    @property
+    def rng_scheme(self) -> str:
+        return "chromalift-stage1/1"
+
     def _prepare_samples(self, detectors, shot_ids):
         samples = np.asarray(detectors)
         if samples.ndim != 2 or samples.shape[1] != self.num_detectors:
@@ -54,17 +104,22 @@ class Decoder:
             raise TypeError("detectors must contain booleans or binary integers")
         if samples.dtype.kind != "b" and np.any((samples != 0) & (samples != 1)):
             raise ValueError("detectors must contain only 0 and 1")
-        if shot_ids is not None:
+        if shot_ids is None:
+            ids = np.arange(samples.shape[0], dtype=np.int64)
+        else:
             ids = np.asarray(shot_ids)
             if ids.ndim != 1 or ids.shape[0] != samples.shape[0]:
                 raise ValueError("shot_ids must contain one ID per detector row")
-            if ids.dtype.kind not in "iu" or np.any(ids < 0) or np.any(ids > np.iinfo(np.int64).max):
+            if ids.size and (ids.dtype.kind not in "iu" or np.any(ids < 0) or np.any(ids > np.iinfo(np.int64).max)):
                 raise ValueError("shot_ids must be nonnegative int64 integers")
-        return np.ascontiguousarray(samples, dtype=np.uint8)
+        return np.ascontiguousarray(samples, dtype=np.uint8), np.ascontiguousarray(ids, dtype=np.int64)
 
     def decode_batch(self, detectors, *, shot_ids=None) -> np.ndarray:
         """Predict the observables in original order for each detector row."""
-        return self._decoder.decode_batch(self._prepare_samples(detectors, shot_ids))
+        return self._decoder.decode_batch(*self._prepare_samples(detectors, shot_ids))
 
     def _decode_batch_details(self, detectors, *, shot_ids=None):
-        return self._decoder.decode_batch_details(self._prepare_samples(detectors, shot_ids))
+        return self._decoder.decode_batch_details(*self._prepare_samples(detectors, shot_ids))
+
+    def _workspace_builds(self) -> tuple[int, int]:
+        return self._decoder.workspace_builds()

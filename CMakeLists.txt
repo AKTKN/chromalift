@@ -16,6 +16,7 @@ add_library(chromalift_native STATIC
     cpp/dem/projection.cc
     cpp/matching/matching.cc
     cpp/matching/prior_matching.cc
+    cpp/search/perturbation.cc
     ${SPARSE_BLOSSOM}/flooder/detector_node.cc
     ${SPARSE_BLOSSOM}/flooder/graph.cc
     ${SPARSE_BLOSSOM}/flooder/graph_fill_region.cc
@@ -70,5 +71,8 @@ if(CHROMALIFT_BUILD_TESTS)
     add_executable(test_baseline tests/cpp/test_baseline.cc)
     target_link_libraries(test_baseline PRIVATE chromalift_native)
     add_test(NAME baseline_oracle COMMAND test_baseline)
-    set_tests_properties(matching_oracle dem_model_oracle baseline_oracle PROPERTIES TIMEOUT 30)
+    add_executable(test_perturbation tests/cpp/test_perturbation.cc)
+    target_link_libraries(test_perturbation PRIVATE chromalift_native)
+    add_test(NAME perturbation_oracle COMMAND test_perturbation)
+    set_tests_properties(matching_oracle dem_model_oracle baseline_oracle perturbation_oracle PROPERTIES TIMEOUT 30)
 endif()

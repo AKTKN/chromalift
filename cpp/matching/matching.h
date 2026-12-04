@@ -51,6 +51,7 @@ public:
     void set_weights(std::span<const double> weights);
     MatchingResult solve(std::span<const std::size_t> odd_nodes);
     double weight_scale() const;
+    std::size_t workspace_builds() const;
 
 private:
     struct Impl;

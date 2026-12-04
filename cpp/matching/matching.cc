@@ -172,6 +172,7 @@ struct MatchingEngine::Impl {
         workspace_ = std::make_unique<pm::Mwpm>(
             pm::GraphFlooder(std::move(matching_graph)), pm::SearchFlooder(std::move(search_graph)));
         apply_weights();
+        ++workspace_builds_;
     }
 
     void set_weights(std::span<const double> weights) {
@@ -345,6 +346,7 @@ struct MatchingEngine::Impl {
     std::vector<bool> component_has_boundary_;
     WeightState weights_;
     std::unique_ptr<pm::Mwpm> workspace_;
+    std::size_t workspace_builds_ = 0;
     std::vector<std::size_t> sorted_nodes_;
     std::vector<std::size_t> component_parity_;
     std::vector<std::size_t> shifted_nodes_;
@@ -366,6 +368,10 @@ MatchingResult MatchingEngine::solve(std::span<const std::size_t> odd_nodes) {
 
 double MatchingEngine::weight_scale() const {
     return impl_->weights_.scale;
+}
+
+std::size_t MatchingEngine::workspace_builds() const {
+    return impl_->workspace_builds_;
 }
 
 }  // namespace chromalift

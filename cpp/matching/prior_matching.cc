@@ -22,16 +22,15 @@ PriorMatcher::PriorMatcher(std::shared_ptr<const GraphTopology> topology,
     num_nodes_ = topology->num_nodes();
     std::vector<bool> offset(num_nodes_, false);
     std::vector<MatchingEdge> active_edges;
-    std::vector<double> active_weights;
     active_edges.reserve(edges.size());
-    active_weights.reserve(edges.size());
+    base_weights_.reserve(edges.size());
     active_edge_ids_.reserve(edges.size());
     for (std::size_t edge = 0; edge < edges.size(); ++edge) {
         const auto& prior = priors[edge];
         if (prior.minority != 0.0) {
             active_edge_ids_.push_back(edge);
             active_edges.push_back(edges[edge]);
-            active_weights.push_back(prior.log_odds());
+            base_weights_.push_back(prior.log_odds());
         } else if (prior.inverted) {
             forced_edge_ids_.push_back(edge);
             const auto [first, second] = edges[edge];
@@ -49,7 +48,7 @@ PriorMatcher::PriorMatcher(std::shared_ptr<const GraphTopology> topology,
     }
 
     auto residual_topology = std::make_shared<const GraphTopology>(num_nodes_, std::move(active_edges));
-    matcher_ = std::make_unique<MatchingEngine>(std::move(residual_topology), active_weights);
+    matcher_ = std::make_unique<MatchingEngine>(std::move(residual_topology), base_weights_);
 }
 
 MatchingResult PriorMatcher::solve(std::span<const std::size_t> odd_nodes) {
@@ -77,6 +76,22 @@ MatchingResult PriorMatcher::solve(std::span<const std::size_t> odd_nodes) {
     result.edge_ids.insert(result.edge_ids.end(), forced_edge_ids_.begin(), forced_edge_ids_.end());
     std::sort(result.edge_ids.begin(), result.edge_ids.end());
     return result;
+}
+
+void PriorMatcher::set_active_weights(std::span<const double> weights) {
+    matcher_->set_weights(weights);
+    using_base_weights_ = false;
+}
+
+void PriorMatcher::restore_base_weights() {
+    if (!using_base_weights_) {
+        matcher_->set_weights(base_weights_);
+        using_base_weights_ = true;
+    }
+}
+
+std::size_t PriorMatcher::workspace_builds() const {
+    return matcher_->workspace_builds();
 }
 
 }  // namespace chromalift

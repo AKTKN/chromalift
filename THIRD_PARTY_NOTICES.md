@@ -13,6 +13,15 @@ Higgott and Gidney describe the solver in *Sparse Blossom: correcting a
 million errors per core second with minimum-weight matching*, Quantum 9,
 1600 (2025). [Paper](https://doi.org/10.22331/q-2025-01-20-1600).
 
+## Stage 1 perturbation adaptation
+
+The seed mixing and probability-to-weight update in ChromaLift's Stage 1
+perturbation are adapted from the AKTKN/PyMatching research fork commit
+`40ef9296f1d73aa4d629460bdc80bcf57bb1f7b5`. Copyright 2026 PyMatching
+Contributors under Apache-2.0. The adaptation keeps fixed-edge draw
+positions and uses ChromaLift's private matching workspace.
+[Pinned fork source](https://github.com/AKTKN/PyMatching/blob/40ef9296f1d73aa4d629460bdc80bcf57bb1f7b5/src/pymatching/sparse_blossom/driver/perturbation.cc), [fork license](https://github.com/AKTKN/PyMatching/blob/40ef9296f1d73aa4d629460bdc80bcf57bb1f7b5/LICENSE), [adapted source](cpp/search/perturbation.cc).
+
 ## pybind11
 
 ChromaLift compiles its Python bindings with pybind11 `v3.1.0`, commit
