@@ -1,10 +1,10 @@
 # ChromaLift
 
-ChromaLift is a C++/Python research decoder for triangular CSS color codes. The current package provides its private sparse-blossom matching foundation. [Implementation status](STATUS.md) · [Phase plan](PLANS.md)
+ChromaLift is a C++/Python research decoder for triangular CSS color codes. The current package provides private sparse-blossom matching and a native compiler for color-annotated Stim models. [Implementation status](STATUS.md) · [Phase plan](PLANS.md)
 
 The planned decoder searches concatenated matching candidates with Stage 1 perturbations, cross-color relifting and conditional X/Z decoding. It ranks candidates in the original DEM fault domain.
 
-The catalog supplies the Lee tri-optimal circuit with Chromobius detector basis and color coordinates. The simulator prepares a full raw detector view from that recipe. [Phase 00 evidence](docs/evidence/phase-00.md)
+The catalog supplies the Lee tri-optimal circuit with Chromobius detector basis and color coordinates. The compiler retains raw fault provenance and uses an explicit X or Z label for each observable. [Catalog evidence](docs/evidence/phase-00.md) · [Model support and row maps](docs/decisions/0003-dem-projection.md)
 
 ## Development
 

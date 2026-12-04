@@ -10,6 +10,10 @@
 
 namespace py = pybind11;
 
+namespace chromalift {
+void bind_model(py::module_& module);
+}
+
 namespace {
 
 py::sequence sequence(py::handle value) {
@@ -86,6 +90,8 @@ PYBIND11_MODULE(_chromalift, module) {
     module.attr("__version__") = CHROMALIFT_VERSION;
     module.attr("PYMATCHING_COMMIT") = CHROMALIFT_PYMATCHING_COMMIT;
     module.attr("PYMATCHING_PATCH_SHA256") = CHROMALIFT_PYMATCHING_PATCH_SHA256;
+
+    chromalift::bind_model(module);
 
     py::class_<MatchingResult>(module, "_MatchingResult")
         .def_readonly("feasible", &MatchingResult::feasible)

@@ -23,6 +23,10 @@ build and benchmark. [Third-party notices](../THIRD_PARTY_NOTICES.md), [Phase 00
   the MIT-licensed source of the tri-optimal circuit. The catalog uses the
   Tanner graph, circuit and uniform-noise builders from this revision.
   [Pinned facade](https://github.com/seokhyung-lee/color-code-stim/blob/0eb35935c1e5ff30ba3db9def30a9d35bca2f16d/src/color_code_stim/color_code.py), [upstream license](https://github.com/seokhyung-lee/color-code-stim/blob/0eb35935c1e5ff30ba3db9def30a9d35bca2f16d/LICENSE), [concatenated matching and circuit paper](https://doi.org/10.22331/q-2025-01-27-1609).
+- **Lee's color decomposition** supplies the restriction and lift reference
+  for Phase 02. Its circuit-level X/Z separation and ChromaLift's raw-DEM
+  projection yielded equal canonical supports in the six documented
+  tri-optimal points. [Decomposition source](https://github.com/seokhyung-lee/color-code-stim/blob/0eb35935c1e5ff30ba3db9def30a9d35bca2f16d/src/color_code_stim/dem_utils/dem_decomp.py), [reference probability aggregation](https://github.com/seokhyung-lee/color-code-stim/blob/0eb35935c1e5ff30ba3db9def30a9d35bca2f16d/src/color_code_stim/stim_symbolic.py), [projection decision](decisions/0003-dem-projection.md).
 - **qec-benchmark-catalog** `21c784829d33a489a3ee350652865293ab7d5b14`
   provides `color/666/color-code-stim-tri-optimal` with canonical detector
   annotations and strict raw DEM validation. [Catalog change](https://github.com/AKTKN/qec-benchmark-catalog/commit/21c784829d33a489a3ee350652865293ab7d5b14).
@@ -43,6 +47,11 @@ build and benchmark. [Third-party notices](../THIRD_PARTY_NOTICES.md), [Phase 00
   perturbations, fixed Stage 2 weights, and topology reuse. The older
   common-CSS-DEM perturbation prompt describes a separate sampling law.
   [Native perturbation report](https://github.com/AKTKN/color_code_softoutput/blob/1e88fc4633beb8e2741e8a16cd3554ed5a106732/notes/support/native_stage1_perturbation_20260929/report.md), [reference configuration](https://github.com/AKTKN/color_code_softoutput/blob/1e88fc4633beb8e2741e8a16cd3554ed5a106732/configs/native_stage1_perturbation_comparison.yaml), [older perturbation prompt](https://github.com/AKTKN/color_code_softoutput/blob/1e88fc4633beb8e2741e8a16cd3554ed5a106732/prompts/03_xz_dem_perturbation_ensemble.md), [cross-color relift prompt](https://github.com/AKTKN/color_code_softoutput/blob/1e88fc4633beb8e2741e8a16cd3554ed5a106732/prompts/02_cross_color_relifting.md).
+- **The AKTKN color-code-stim reference fork** at
+  `7eef18bcef15aeb8e766a5a7c6a462fddfae2bf7` contains `GlobalDemProjection`,
+  which groups each sector's support and retains global source IDs. It
+  provides reference behavior for raw-to-CSS mapping. Its optional BP
+  negative-log transform belongs to that research workflow. [Pinned projection source](https://github.com/AKTKN/color-code-stim/blob/7eef18bcef15aeb8e766a5a7c6a462fddfae2bf7/src/color_code_stim/dem_utils/global_dem.py).
 - **AKTKN/PyMatching** at `ed05dab890fd498fb3461dbde037edac9b130efa` is
   the Apache-2.0 research fork checkout. Its `40ef9296f1d73aa4d629460bdc80bcf57bb1f7b5`
   commit added Stage 1 reweighting, solver reuse, and a shot-keyed random
