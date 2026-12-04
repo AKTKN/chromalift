@@ -11,6 +11,7 @@
 namespace py = pybind11;
 
 namespace chromalift {
+void bind_decoder(py::module_& module);
 void bind_model(py::module_& module);
 }
 
@@ -92,6 +93,7 @@ PYBIND11_MODULE(_chromalift, module) {
     module.attr("PYMATCHING_PATCH_SHA256") = CHROMALIFT_PYMATCHING_PATCH_SHA256;
 
     chromalift::bind_model(module);
+    chromalift::bind_decoder(module);
 
     py::class_<MatchingResult>(module, "_MatchingResult")
         .def_readonly("feasible", &MatchingResult::feasible)

@@ -1,6 +1,6 @@
 # Implementation status
 
-The catalog prerequisite and standalone matching foundation are published. The native compiler has passed the raw projection and two-stage graph checks on the installed wheel.
+The catalog prerequisite, matching foundation and DEM compiler are published. The standalone `css_base` decoder has passed its native and matched-reference checks.
 
 Status values: `NOT_STARTED`, `IN_PROGRESS`, `TEST_FAILED`, `TESTED_COMMIT_READY`, `COMMITTED_PUSH_PENDING`, `BLOCKED`, `VERIFIED_PUSHED` (use `VERIFIED_PUSHED` only after remote verification, which is recorded in the next durable receipt; see workflow).
 
@@ -8,8 +8,8 @@ Status values: `NOT_STARTED`, `IN_PROGRESS`, `TEST_FAILED`, `TESTED_COMMIT_READY
 |---|---|---|---|
 | 00 | Catalog tri-optimal / Chromobius notation | VERIFIED_PUSHED | [Phase 00 evidence](docs/evidence/phase-00.md) |
 | 01 | Standalone build and native matching backend | VERIFIED_PUSHED | [Phase 01 evidence](docs/evidence/phase-01.md) |
-| 02 | Native DEM, CSS projection and color decomposition | TESTED_COMMIT_READY | [Phase 02 evidence](docs/evidence/phase-02.md) |
-| 03 | Native baseline concatenated matching | NOT_STARTED | - |
+| 02 | Native DEM, CSS projection and color decomposition | VERIFIED_PUSHED | [Phase 02 evidence](docs/evidence/phase-02.md) |
+| 03 | Native baseline concatenated matching | TESTED_COMMIT_READY | [Phase 03 evidence](docs/evidence/phase-03.md) |
 | 04 | Native Stage 1 perturbation | NOT_STARTED | - |
 | 05 | Cross-color relift and beam search | NOT_STARTED | - |
 | 06 | Conditional prior and correlated candidates | NOT_STARTED | - |
@@ -33,6 +33,8 @@ On 2026-12-04 at 18:28 JST, `git ls-remote --exit-code origin refs/heads/codex/c
 The initial ChromaLift scaffold was verified on public `main` at 18:29 JST. [Public bootstrap commit](https://github.com/AKTKN/chromalift/commit/84dd7132a2f251e11707c22db85fa1039a8c820a)
 
 Phase 01 was verified on public `main` at 18:40 JST on 2026-12-04. [Native matching foundation commit](https://github.com/AKTKN/chromalift/commit/51f5307922a4b443831d75315276912abbe0d6b9)
+
+Phase 02 was verified on public `main` at 18:48 JST on 2026-12-04. [Native DEM compiler commit](https://github.com/AKTKN/chromalift/commit/26164df92ee0c9eea8c6554c233ed4f7ee0cbf93)
 
 ## Blockers / deviations
 

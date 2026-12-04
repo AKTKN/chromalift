@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: Apache-2.0
+
+#pragma once
+
+#include <cstddef>
+#include <memory>
+#include <span>
+#include <vector>
+
+#include "dem/projection.h"
+#include "matching/matching.h"
+
+namespace chromalift {
+
+// Match stochastic variables after applying the parity of the forced edges.
+class PriorMatcher final {
+public:
+    PriorMatcher(std::shared_ptr<const GraphTopology> topology, std::span<const ParityPrior> priors);
+    MatchingResult solve(std::span<const std::size_t> odd_nodes);
+
+private:
+    std::size_t num_nodes_ = 0;
+    std::vector<std::size_t> active_edge_ids_;
+    std::vector<std::size_t> forced_edge_ids_;
+    std::vector<std::size_t> forced_syndrome_;
+    std::vector<std::size_t> sorted_nodes_;
+    std::vector<std::size_t> residual_nodes_;
+    std::unique_ptr<MatchingEngine> matcher_;
+};
+
+}  // namespace chromalift

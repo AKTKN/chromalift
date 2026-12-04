@@ -9,10 +9,13 @@ file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/third_party/pymatching/patches/wide-rad
     CHROMALIFT_PYMATCHING_PATCH_SHA256)
 set(SPARSE_BLOSSOM third_party/pymatching/src/pymatching/sparse_blossom)
 add_library(chromalift_native STATIC
+    cpp/decoder/decoder.cc
+    cpp/decoder/baseline.cc
     cpp/dem/color.cc
     cpp/dem/model.cc
     cpp/dem/projection.cc
     cpp/matching/matching.cc
+    cpp/matching/prior_matching.cc
     ${SPARSE_BLOSSOM}/flooder/detector_node.cc
     ${SPARSE_BLOSSOM}/flooder/graph.cc
     ${SPARSE_BLOSSOM}/flooder/graph_fill_region.cc
@@ -41,7 +44,7 @@ if(CHROMALIFT_BUILD_PYTHON)
     set(PYBIND11_FINDPYTHON ON)
     find_package(Python 3.11 COMPONENTS Interpreter Development.Module REQUIRED)
     find_package(pybind11 3.1.0 EXACT CONFIG REQUIRED)
-    pybind11_add_module(_chromalift cpp/bindings/model.cc cpp/bindings/module.cc)
+    pybind11_add_module(_chromalift cpp/bindings/decoder.cc cpp/bindings/model.cc cpp/bindings/module.cc)
     target_link_libraries(_chromalift PRIVATE chromalift_native)
     target_compile_definitions(_chromalift PRIVATE
         CHROMALIFT_VERSION="${PROJECT_VERSION}"
@@ -64,5 +67,8 @@ if(CHROMALIFT_BUILD_TESTS)
     add_executable(test_dem_model tests/cpp/test_dem_model.cc)
     target_link_libraries(test_dem_model PRIVATE chromalift_native)
     add_test(NAME dem_model_oracle COMMAND test_dem_model)
-    set_tests_properties(matching_oracle dem_model_oracle PROPERTIES TIMEOUT 30)
+    add_executable(test_baseline tests/cpp/test_baseline.cc)
+    target_link_libraries(test_baseline PRIVATE chromalift_native)
+    add_test(NAME baseline_oracle COMMAND test_baseline)
+    set_tests_properties(matching_oracle dem_model_oracle baseline_oracle PROPERTIES TIMEOUT 30)
 endif()

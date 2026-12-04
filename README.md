@@ -1,10 +1,23 @@
 # ChromaLift
 
-ChromaLift is a C++/Python research decoder for triangular CSS color codes. The current package provides private sparse-blossom matching and a native compiler for color-annotated Stim models. [Implementation status](STATUS.md) · [Phase plan](PLANS.md)
+ChromaLift is a native C++ decoder for triangular CSS color codes with a Python interface for color-annotated Stim detector error models. The `css_base` mode runs ordinary three-color concatenated matching with a private sparse-blossom backend. [Implementation status](STATUS.md) · [Phase plan](PLANS.md)
 
 The planned decoder searches concatenated matching candidates with Stage 1 perturbations, cross-color relifting and conditional X/Z decoding. It ranks candidates in the original DEM fault domain.
 
 The catalog supplies the Lee tri-optimal circuit with Chromobius detector basis and color coordinates. The compiler retains raw fault provenance and uses an explicit X or Z label for each observable. [Catalog evidence](docs/evidence/phase-00.md) · [Model support and row maps](docs/decisions/0003-dem-projection.md)
+
+## Decode detector samples
+
+Pass a raw annotated DEM and a two-dimensional boolean or binary integer array in its detector order. Provide the measurement basis for each observable in its original order. This example uses one Z-memory observable.
+
+```python
+from chromalift import Decoder
+
+decoder = Decoder.from_dem(dem, observable_bases=("Z",), final_score="css_base")
+predictions = decoder.decode_batch(detector_samples)
+```
+
+Predictions are boolean rows in original observable order. The baseline selects a CSS correction independently in each basis and verifies the full syndrome before returning its prediction. [Baseline selection and reference comparison](docs/decisions/0004-baseline-selection.md)
 
 ## Development
 
