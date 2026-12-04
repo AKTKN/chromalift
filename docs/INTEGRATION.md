@@ -30,7 +30,10 @@ For `css_base`, omit preprocessing. The adapter prepares the raw color
 view and supplies its own weight artifact identifying the projected CSS
 variable domain and base prior convention. This mode supports the legacy
 CSS baseline in the same paired campaign. The two modes share detector
-samples and have their own correction-weight identities.
+samples and have their own correction-weight identities. For the Lee A0
+reproduction, pass `color_selection: lee_shared` with the ordinary CSS
+baseline settings. The resolved option participates in case identity and
+uses the same protocol 2 correction-cost and metadata fields.
 [Standalone scoring modes](decisions/0008-joint-search.md)
 
 ## Campaign configuration

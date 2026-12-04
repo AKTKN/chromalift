@@ -25,6 +25,7 @@ Stock PyMatching and Chromobius coexist with it in the same interpreter.
 | `cpp/dem` | Build the raw model, sparse CSS projection and static color topologies. Validate detector and observable identities over GF(2). |
 | `cpp/matching` | Solve a generic parity T-join. Return stable edge IDs, feasibility, quantized objective and floating cost. Handle fixed bits and signed offsets. |
 | `cpp/decoder/baseline.cc` | Generate and rescore CSS candidates in an explicit sector and prior context. Own each color's restriction and lift workspaces. |
+| `cpp/decoder/lee_shared.cc` | Match full CSS restriction and lift graphs and select a color using the rescaled Stage 2 objective. |
 | `cpp/search` | Derive Stage 1 weights, project and cache relifts, deduplicate canonical supports, prune beams and run the fixed-budget search. |
 | `cpp/correlation` | Derive target-sector priors from an exact opposite support and generate candidates with that context. |
 | `cpp/scoring/joint_scorer.cc` | Reconstruct raw faults for a fixed pair, verify parity, and return the original-domain score and selected observables. |
@@ -41,8 +42,9 @@ receipt identifies the native extension, backend build and runtime
 dependencies separately. A simulator matrix model also has its own
 manifest hash. [Projection](decisions/0003-dem-projection.md) · [Protocol artifacts](decisions/0009-simulator-protocol.md)
 
-Each decoder owns its two base sector workspaces and, in global mode,
-a raw reconstruction workspace. A mutex serializes use of those mutable
+The independent selector owns two base sector workspaces and, in global mode,
+a raw reconstruction workspace. The Lee selector owns one full CSS
+restriction and lift workspace per color. A mutex serializes use of the mutable
 solvers within one decoder instance. Prepared workers construct separate
 instances. Stage 1 perturbations use explicit shot and stream IDs; the
 next base member restores the original weights. Conditional generation
@@ -99,4 +101,4 @@ returns predictions. The private detailed trace gives the retained
 supports and decisions for debugging. The compact metrics path supplies
 scalar score and work columns to the simulator. Both diagnostic paths
 run the same fixed search as prediction-only decoding.
-[Public scoring modes](../README.md#legacy-css-baseline) · [Search extension boundary](EXTENSIBILITY.md)
+[Public scoring modes](../README.md#css-baseline-selection) · [Search extension boundary](EXTENSIBILITY.md)

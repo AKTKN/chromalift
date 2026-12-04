@@ -1,0 +1,39 @@
+schema_version: 4
+experiment:
+  name: lee_tri_optimal_d7_p0p001_a0
+sources:
+  - id: tri_optimal
+    kind: catalog
+    recipe: color/666/color-code-stim-tri-optimal
+    parameters:
+      distance: 7
+      rounds: 28
+      p: 0.001
+    sweep:
+      memory_basis: [X, Z]
+decoders:
+  - id: chromalift_a0_lee_shared
+    adapter: chromalift.integrations.qec_decoder_sim:create_decoder
+    views: [full]
+    randomness:
+      policy: chromalift-sample-set-shot-v1
+      rng_stream_id: lee-reproduction-a0-shared
+    parameters:
+      final_score: css_base
+      color_selection: lee_shared
+      support_policy: strict
+      ensemble_size: 1
+      perturbation_alpha: 0.0
+      perturbation_seed: 0
+      beam_width: 32
+      relift_depth: 0
+      correlation_rounds: 0
+      conditional_relift_depth: 0
+      early_stopping: true
+sampling:
+  root_seed: 840173
+  max_shots: 1000000
+  max_errors: 1000
+analysis:
+  metrics:
+    tri_optimal: logical_bit_parity_per_round

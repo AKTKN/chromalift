@@ -294,6 +294,37 @@ def test_css_ablation_declares_its_own_prior_model_and_cost(tmp_path):
         compile_decoder(replace(spec, preprocessing=_RAW_MATRIX), view, point=point)
 
 
+def test_generic_external_factory_resolves_and_executes_lee_shared(tmp_path):
+    _, view, point = _catalog_point(tmp_path, "Z", preprocessing=None)
+    options = {**_DISABLED_SEARCH, "final_score": "css_base"}
+    implied = resolve_decoder(_spec(options, preprocessing=None), view, point=point)
+    explicit = resolve_decoder(
+        _spec({**options, "color_selection": "independent"}, preprocessing=None), view, point=point,
+    )
+    shared_spec = _spec({**options, "color_selection": "lee_shared"}, preprocessing=None)
+    assert not decoder_requirements(shared_spec).matrix_input
+    shared = resolve_decoder(shared_spec, view, point=point)
+    assert implied.parameters == explicit.parameters
+    assert implied.parameters["color_selection"] == "independent"
+    assert shared.parameters["color_selection"] == "lee_shared"
+    assert shared.parameters["observable_bases"] == implied.parameters["observable_bases"]
+    assert shared.preprocessing is None and view.matrix_model is None
+
+    adapter = compile_resolved_decoder(shared, view)
+    independent = compile_resolved_decoder(implied, view)
+    assert adapter.descriptor.correction_weight == independent.descriptor.correction_weight
+    dem = stim.DetectorErrorModel(view.raw_dem)
+    rows, _, _ = dem.compile_sampler(seed=8840).sample(32)
+    ids = np.arange(len(rows), dtype=np.int64) + 2**41
+    standalone = Decoder.from_dem(dem, **shared.parameters)
+    assert standalone.search_policy != Decoder.from_dem(dem, **implied.parameters).search_policy
+    prediction, cost, counters = standalone._decode_batch_metrics(rows, shot_ids=ids)
+    _batch_matches(adapter.decode_batch(rows, _context(shared, ids)), prediction, cost, counters)
+    wrong = _spec({**options, "color_selection": "lee_shared", "relift_depth": 1}, preprocessing=None)
+    with pytest.raises(ValueError, match="lee_shared|relift_depth"):
+        resolve_decoder(wrong, view, point=point)
+
+
 def _synthetic_view(raw_dem, *, matrix_spec=_RAW_MATRIX, detector_map=None):
     dem = stim.DetectorErrorModel(raw_dem)
     mapping = tuple(range(dem.num_detectors)) if detector_map is None else detector_map

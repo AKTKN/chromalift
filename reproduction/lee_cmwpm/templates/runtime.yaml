@@ -1,0 +1,11 @@
+schema_version: 1
+storage:
+  path: results/chromalift_a0
+  checkpoint: auto
+execution:
+  cpus: 96
+  memory_limit: auto
+  tuning:
+    task_shots: 4096
+scheduler:
+  kind: local

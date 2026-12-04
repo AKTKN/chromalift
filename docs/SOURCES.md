@@ -30,8 +30,11 @@ build and benchmark. [Third-party notices](../THIRD_PARTY_NOTICES.md), [Phase 00
 - **Lee's ordinary concatenated decoder** at the same `0eb3593` pin runs
   Stage 1 and Stage 2 on the full-shot CSS graph for each color. Its selector
   returns a single winning color for both sectors at the weight reported by
-  stock PyMatching. ChromaLift's `css_base` uses a matched per-sector
-  reference for validation. [Pinned concatenated decoder](https://github.com/seokhyung-lee/color-code-stim/blob/0eb35935c1e5ff30ba3db9def30a9d35bca2f16d/src/color_code_stim/decoders/concat_matching_decoder.py), [baseline selection decision](decisions/0004-baseline-selection.md).
+  stock PyMatching. The independent reproduction runner uses the official
+  PyPI `color-code-stim==1.1.1` and stock `pymatching==2.4.0`. The
+  upstream `v1.1.1` tag points to `0eb3593`. All 22 Python source files in
+  the tested release wheel matched the archived tag's Python files byte
+  for byte. [Official Lee distribution](https://pypi.org/project/color-code-stim/1.1.1/) · [Pinned concatenated decoder](https://github.com/seokhyung-lee/color-code-stim/blob/0eb35935c1e5ff30ba3db9def30a9d35bca2f16d/src/color_code_stim/decoders/concat_matching_decoder.py) · [Baseline selection decision](decisions/0004-baseline-selection.md)
 - **qec-benchmark-catalog** `21c784829d33a489a3ee350652865293ab7d5b14`
   provides `color/666/color-code-stim-tri-optimal` with canonical detector
   annotations and strict raw DEM validation. [Catalog change](https://github.com/AKTKN/qec-benchmark-catalog/commit/21c784829d33a489a3ee350652865293ab7d5b14).

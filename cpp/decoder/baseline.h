@@ -40,6 +40,9 @@ struct ColorAttempt {
 
 bool better_candidate(const Candidate& first, const Candidate& second);
 
+// Inputs are full-color Stage 2 weights in common log-odds units, in RGB order.
+std::optional<std::size_t> select_lee_shared_color(const std::array<std::optional<double>, 3>& weights);
+
 // The immutable sector and color decompositions must outlive this workspace.
 class SectorDecoder final {
 public:

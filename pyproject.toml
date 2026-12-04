@@ -12,12 +12,19 @@ dependencies = ["numpy>=1.26", "stim==1.16.0"]
 license = "Apache-2.0 AND BSD-3-Clause AND (Apache-2.0 WITH LLVM-exception)"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md", "third_party/*/LICENSE", "third_party/pybind11/LICENSE-LLVM.txt"]
 
+[project.optional-dependencies]
+reproduction = ["color-code-stim==1.1.1", "pymatching==2.4.0", "PyYAML>=6,<7"]
+
+[project.scripts]
+chromalift-lee-reference = "chromalift_reproduction.lee_reference:main"
+chromalift-compare-reference = "chromalift_reproduction.compare:main"
+
 [project.urls]
 Repository = "https://github.com/AKTKN/chromalift"
 
 [tool.scikit-build]
 cmake.version = ">=3.18"
-wheel.packages = ["src/chromalift"]
+wheel.packages = ["src/chromalift", "src/chromalift_reproduction"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests/python"]

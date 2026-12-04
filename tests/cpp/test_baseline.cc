@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -19,6 +20,7 @@ using chromalift::better_candidate;
 using chromalift::build_color_decompositions;
 using chromalift::make_global_dem;
 using chromalift::project_css;
+using chromalift::select_lee_shared_color;
 using Ids = std::vector<std::size_t>;
 using Syndrome = std::array<std::uint8_t, 3>;
 
@@ -109,12 +111,36 @@ void check_tie_order() {
     require(!better_candidate(lower_color, lower_color), "candidate comparison is a strict order");
 }
 
+void check_shared_color_selection() {
+    // The independent X and Z optima are red and green. Counting solver ticks
+    // without accounting for the unequal scales would pick red for both.
+    constexpr double x_scale = 100;
+    constexpr double z_scale = 10;
+    const std::array<int, 3> x_ticks{100, 400, 300};
+    const std::array<int, 3> z_ticks{80, 10, 40};
+    std::array<std::optional<double>, 3> combined;
+    for (std::size_t color = 0; color < combined.size(); ++color) {
+        combined[color] = x_ticks[color] / x_scale + z_ticks[color] / z_scale;
+    }
+    require(combined == std::array<std::optional<double>, 3>{9, 5, 7}, "combined physical weights");
+    require(select_lee_shared_color(combined) == 1, "shared minimum differs from independent minima");
+
+    const Candidate red{{3}, {}, 5, 0, 50};
+    const Candidate green{{0}, {}, 5, 1, 50};
+    require(better_candidate(green, red), "lexicographic support prefers green");
+    require(select_lee_shared_color({5, 5, 5}) == 0, "equal shared objectives prefer red");
+    require(select_lee_shared_color({1, 4, 3}) == 0, "empty sector contributes zero");
+    require(select_lee_shared_color({std::nullopt, 5, 5}) == 1, "skip infeasible red and prefer green");
+    require(!select_lee_shared_color({}), "no feasible shared color");
+}
+
 }  // namespace
 
 int main() {
     try {
         check_direct_lifting_fibers();
         check_tie_order();
+        check_shared_color_selection();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

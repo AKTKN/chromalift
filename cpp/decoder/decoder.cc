@@ -94,19 +94,24 @@ std::vector<Candidate> decode_sector_beam(SectorDecoder& decoder,
 }  // namespace
 
 Decoder::Decoder(std::shared_ptr<const CompiledModel> model, PerturbationConfig perturbation, ReliftPolicy relift,
-                 FinalScore final_score, JointPolicy joint)
+                 FinalScore final_score, JointPolicy joint, ColorSelection color_selection)
     : model_(require_model(std::move(model))),
       perturbation_(perturbation),
       relift_(relift),
       final_score_(final_score),
       joint_(joint),
-      sectors_{SectorDecoder(model_->projection.sectors[0], model_->colors[0], perturbation_),
-               SectorDecoder(model_->projection.sectors[1], model_->colors[1], perturbation_)} {
+      color_selection_(color_selection) {
     if (relift_.beam_width == 0) {
         throw std::invalid_argument("Beam width must be positive");
     }
     if (joint_.correlation_beam_width == 0) {
         throw std::invalid_argument("Correlation beam width must be positive");
+    }
+    if (color_selection_ == ColorSelection::LeeShared &&
+        (final_score_ != FinalScore::CssBase || perturbation_.ensemble_size != 1 ||
+         relift_.relift_depth != 0 || joint_.correlation_rounds != 0)) {
+        throw std::invalid_argument(
+            "lee_shared requires final_score=css_base, ensemble_size=1, relift_depth=0 and correlation_rounds=0");
     }
     switch (final_score_) {
         case FinalScore::CssBase:
@@ -123,12 +128,28 @@ Decoder::Decoder(std::shared_ptr<const CompiledModel> model, PerturbationConfig 
         default:
             throw std::invalid_argument("Unknown final score");
     }
+    switch (color_selection_) {
+        case ColorSelection::Independent:
+            for (std::size_t sector = 0; sector < sectors_.size(); ++sector) {
+                sectors_[sector].emplace(model_->projection.sectors[sector], model_->colors[sector], perturbation_);
+            }
+            break;
+        case ColorSelection::LeeShared:
+            perturbation_.effective_members();
+            lee_shared_.emplace(*model_);
+            break;
+        default:
+            throw std::invalid_argument("Unknown color selection");
+    }
 }
 
 std::pair<std::size_t, std::size_t> Decoder::workspace_builds() const {
     const std::lock_guard lock(mutex_);
-    const auto [x1, x2] = sectors_[0].workspace_builds();
-    const auto [z1, z2] = sectors_[1].workspace_builds();
+    if (lee_shared_) {
+        return lee_shared_->workspace_builds();
+    }
+    const auto [x1, x2] = sectors_[0]->workspace_builds();
+    const auto [z1, z2] = sectors_[1]->workspace_builds();
     return {x1 + z1, x2 + z2};
 }
 
@@ -177,6 +198,36 @@ DecodeResult Decoder::decode_batch(std::span<const std::uint8_t> samples,
                 result.predictions[row * num_observables + observable] = 1;
             }
         };
+        if (lee_shared_) {
+            auto shared = lee_shared_->decode(raw_syndrome, trace);
+            if (!shared.color) {
+                throw std::invalid_argument("No feasible shared-color CSS correction for batch row " +
+                                            std::to_string(row));
+            }
+            double css_score = 0.0;
+            for (std::size_t sector = 0; sector < shared.selected.size(); ++sector) {
+                const auto& candidate = shared.selected[sector];
+                predict(candidate.observables);
+                css_score += candidate.css_score;
+                if (shot_trace && !shared.attempts[sector].empty()) {
+                    auto& sector_trace = shot_trace->sectors[sector];
+                    sector_trace.selected_color = *shared.color;
+                    sector_trace.selected_member = 0;
+                    sector_trace.attempts = std::move(shared.attempts[sector]);
+                }
+            }
+            if (shot_trace) {
+                shot_trace->css_score = css_score;
+                shot_trace->lee_shared = LeeSharedTrace{*shared.color, shared.weights, shared.stage1_scales,
+                                                       shared.stage2_scales, shared.stage2_calls};
+            }
+            if (metrics) {
+                metrics->score = css_score;
+                metrics->stage1_calls = shared.weights.size();
+                metrics->stage2_calls = shared.stage2_calls;
+            }
+            continue;
+        }
         for (std::size_t sector = 0; sector < sectors_.size(); ++sector) {
             const auto& projected = model_->projection.sectors[sector];
             if (projected.detector_ids.empty() && projected.variables.empty()) {
@@ -196,7 +247,7 @@ DecodeResult Decoder::decode_batch(std::span<const std::uint8_t> samples,
             auto* sector_trace = shot_trace ? &shot_trace->sectors[sector] : nullptr;
             if (joint_scorer_) {
                 auto& beam = initial[sector];
-                beam = decode_sector_beam(sectors_[sector], model_->colors[sector], relift_, syndrome,
+                beam = decode_sector_beam(*sectors_[sector], model_->colors[sector], relift_, syndrome,
                                           shot_id, sector_trace, metrics);
                 if (shot_trace && !beam.empty()) {
                     shot_trace->css_score += beam.front().css_score;
@@ -205,9 +256,9 @@ DecodeResult Decoder::decode_batch(std::span<const std::uint8_t> samples,
             }
             std::optional<Candidate> best;
             if (relift_.relift_depth == 0) {
-                best = decode_sector(sectors_[sector], syndrome, shot_id, sector_trace, metrics);
+                best = decode_sector(*sectors_[sector], syndrome, shot_id, sector_trace, metrics);
             } else {
-                auto beam = decode_sector_beam(sectors_[sector], model_->colors[sector], relift_, syndrome,
+                auto beam = decode_sector_beam(*sectors_[sector], model_->colors[sector], relift_, syndrome,
                                                shot_id, sector_trace, metrics);
                 if (!beam.empty()) {
                     best = std::move(beam.front());

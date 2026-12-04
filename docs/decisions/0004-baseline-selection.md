@@ -21,13 +21,60 @@ scale. [Matching weight representation](0002-native-matching.md)
 ```python
 from chromalift import Decoder
 
-decoder = Decoder.from_dem(dem, observable_bases=("Z",), final_score="css_base")
+decoder = Decoder.from_dem(
+    dem, observable_bases=("Z",), final_score="css_base", ensemble_size=1, relift_depth=0,
+)
 estimated = decoder.decode_batch(detector_samples)
 ```
 
+## Lee shared-color baseline
+
+The opt-in `color_selection="lee_shared"` uses ordinary `css_base` with
+one ensemble member, zero relift depth and zero correlation rounds. It
+selects one color for the complete shot. An absent sector contributes zero.
+Among feasible colors, the first minimum in red, green, blue order wins.
+The baseline supports representable positive stochastic CSS priors below
+one half.
+
+Lee's full CSS graph determines the scale for each stage and color. Stage 1
+uses first occurrence order of restricted supports. Stage 2 uses descending
+CSS prior, reversing input order among equal priors. A parallel endpoint
+group keeps the minimum unrounded weight and the first column at equal
+weight. Matching skips zero-incidence columns. The raw DEM still supplies
+all physical fault mechanisms to sampling and evaluation. After the graph
+merge, stock PyMatching sets the scale to one for integral
+weights and to `(2**24 - 1) / max_weight` otherwise. The Stage 2 objective
+sums integer ticks on the full graph and converts them back to log-odds
+units using that color's scale. The reported `css_base` correction cost
+is the sum of original-prior floating CSS log odds on the selected support.
+[Lee Stage 2 solver](https://github.com/seokhyung-lee/color-code-stim/blob/0eb35935c1e5ff30ba3db9def30a9d35bca2f16d/src/color_code_stim/decoders/concat_matching_decoder.py) · [PyMatching weight representation](https://github.com/oscarhiggott/PyMatching/blob/6f63b2b9474ba0fa7e511fe52bffdce858a06984/src/pymatching/sparse_blossom/driver/user_graph.cc)
+
+The installed PyPI oracle aligned independent catalog and upstream circuits
+at distances 3, 5 and 7, both bases, `rounds=4*d` and `p=0.001`. It compared
+384 detector rows and 1,152 single-color corrections. The corrected
+supports and Stage 2 scores agreed on all rows, with maximum observed score
+difference zero. All 384 ordinary selections matched stock `best_colors`
+and logical predictions, including 353 rows with an exact minimum-weight
+color tie. The test verified 288 unique empty or one-edge matching fibers.
+It audited 150 columns merged into parallel Stage 2 edges and 50 selected
+edge instances in those groups, with the same representative in every
+case. It also checked Stage 1 support and costs, and can compare alternative
+Stage 2 supports at the same objective in the native lifted fiber. No
+alternative Stage 1 or Stage 2 optima were selected on these samples.
+
+Stage 1 and 2 use the full detector order and the ordered virtual columns.
+Projecting independent priors from a raw DEM and deriving priors from
+Lee's separated circuit can differ in the last digits. A separate graph
+audit found differences in the ordering of near-equal Stage 2 priors.
+The tested parallel representatives, objectives and matching supports
+agreed. These tests establish agreement for the matched cases and the
+documented quantization rule. A different representative or traversal
+within a matching tie can still affect other syndromes.
+[Local verified cases and independent-shot counts](../evidence/lee-reproduction.md)
+
 ## Fixed priors and infeasibility
 
-In each graph, the complemented minority representation determines whether
+In the independent mode, the complemented minority representation determines whether
 a prior is fixed. Minority mass zero fixes the edge bit to its complement
 flag. The solver removes these variables, XORs contributions from the fixed
 ones into the input syndrome, and matches the remaining finite log-odds

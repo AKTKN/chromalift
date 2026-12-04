@@ -28,6 +28,7 @@ def _resolve_decoder_options(
     relift_depth: int = 2,
     early_stopping: bool = True,
     final_score: str = "global_fault_mwe",
+    color_selection: str = "independent",
     correlation_rounds: int | None = None,
     correlation_beam_width: int = 4,
     conditional_relift_depth: int = 2,
@@ -47,6 +48,10 @@ def _resolve_decoder_options(
         raise TypeError("final_score must be a string")
     if final_score not in ("global_fault_mwe", "css_base"):
         raise ValueError("final_score must be global_fault_mwe or css_base")
+    if not isinstance(color_selection, str):
+        raise TypeError("color_selection must be a string")
+    if color_selection not in ("independent", "lee_shared"):
+        raise ValueError("color_selection must be independent or lee_shared")
     if correlation_rounds is None:
         correlation_rounds = int(final_score == "global_fault_mwe")
     correlation_rounds = _checked_integer(
@@ -58,6 +63,13 @@ def _resolve_decoder_options(
     conditional_relift_depth = _checked_integer(
         conditional_relift_depth, name="conditional_relift_depth", low=0, high=limit
     )
+    if color_selection == "lee_shared" and (
+        final_score != "css_base" or ensemble_size != 1 or relift_depth or correlation_rounds
+    ):
+        raise ValueError(
+            "lee_shared requires final_score=css_base, ensemble_size=1, "
+            "relift_depth=0 and correlation_rounds=0"
+        )
     if final_score == "css_base" and correlation_rounds:
         raise ValueError("css_base requires correlation_rounds=0")
     if type(early_stopping) is not bool:
@@ -70,6 +82,7 @@ def _resolve_decoder_options(
         "relift_depth": relift_depth,
         "early_stopping": early_stopping,
         "final_score": final_score,
+        "color_selection": color_selection,
         "correlation_rounds": correlation_rounds,
         "correlation_beam_width": correlation_beam_width,
         "conditional_relift_depth": conditional_relift_depth,
@@ -90,6 +103,7 @@ class Decoder:
         early_stopping: bool = True,
         *,
         final_score: str = "global_fault_mwe",
+        color_selection: str = "independent",
         correlation_rounds: int | None = None,
         correlation_beam_width: int = 4,
         conditional_relift_depth: int = 2,
@@ -102,6 +116,7 @@ class Decoder:
             relift_depth=relift_depth,
             early_stopping=early_stopping,
             final_score=final_score,
+            color_selection=color_selection,
             correlation_rounds=correlation_rounds,
             correlation_beam_width=correlation_beam_width,
             conditional_relift_depth=conditional_relift_depth,
@@ -117,6 +132,7 @@ class Decoder:
         observable_bases: Iterable[str] | None = None,
         support_policy: str = "strict",
         final_score: str = "global_fault_mwe",
+        color_selection: str = "independent",
         ensemble_size: int = 12,
         perturbation_alpha: float = 1.0,
         perturbation_seed: int = 0,
@@ -137,6 +153,7 @@ class Decoder:
             relift_depth,
             early_stopping,
             final_score=final_score,
+            color_selection=color_selection,
             correlation_rounds=correlation_rounds,
             correlation_beam_width=correlation_beam_width,
             conditional_relift_depth=conditional_relift_depth,
@@ -157,6 +174,10 @@ class Decoder:
     @property
     def final_score(self) -> str:
         return self._decoder.final_score
+
+    @property
+    def color_selection(self) -> str:
+        return self._decoder.color_selection
 
     @property
     def ensemble_size(self) -> int:
@@ -196,7 +217,17 @@ class Decoder:
 
     @property
     def search_policy(self) -> str:
+        if self.color_selection == "lee_shared":
+            return "chromalift-lee-shared/1"
         return "chromalift-joint/1" if self.final_score == "global_fault_mwe" else "chromalift-css/1"
+
+    @property
+    def selection_weight_convention(self) -> str:
+        if self.color_selection == "lee_shared":
+            return "pymatching-2.4.0-full-color-stage2-log-odds/1"
+        if self.final_score == "css_base":
+            return "css-base-original-prior-log-odds/1"
+        return self.weight_convention
 
     @property
     def weight_convention(self) -> str:

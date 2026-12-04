@@ -17,6 +17,13 @@ Status values: `NOT_STARTED`, `IN_PROGRESS`, `TEST_FAILED`, `TESTED_COMMIT_READY
 | 08 | Simulator adapter and paired integration | VERIFIED_PUSHED | [Phase 08 evidence](docs/evidence/phase-08.md) |
 | 09 | Profiling, regression, release readiness | VERIFIED_PUSHED | [Phase 09 evidence](docs/evidence/phase-09.md) |
 
+## Lee shared-color reproduction
+
+The native Lee baseline, independent reference command, offline comparison
+and editable PBS templates passed the matched-input oracle and local
+fixed-shot pilots. Production grid execution is pending on the user's
+cluster. [Verification evidence](docs/evidence/lee-reproduction.md) · [Reproduction guide](reproduction/lee_cmwpm/README.md)
+
 ## Workspace / dependency inventory
 
 The standalone workspace is `chromalift/` alongside `qec-benchmark-catalog/`, `qec-decoder-sim/` and the reference `color_code_softoutput/`. Tests use an isolated environment based on Conda `qec-decoder-sim`. The Phase 00 evidence records base revisions, original worktree status, the pinned Lee source and MIT license, dependency versions, and build and test commands.

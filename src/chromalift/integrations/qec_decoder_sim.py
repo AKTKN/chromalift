@@ -166,7 +166,9 @@ def _case(view: PreparedView, resolved: ResolvedDecoderSpec):
         raise ValueError("The ChromaLift simulator adapter requires at least one tracked observable")
     if resolved.protocol_version != 2:
         raise ValueError("ChromaLift requires decoder protocol 2")
-    if resolved.parameters.keys() != _OPTIONS | {"observable_bases", "support_policy"}:
+    options_keys = _OPTIONS | {"observable_bases", "support_policy"}
+    # Earlier resolved independent cases predate the color_selection option.
+    if resolved.parameters.keys() not in (options_keys, options_keys - {"color_selection"}):
         raise ValueError("ChromaLift requires fully resolved parameters")
     options, bases, support_policy = _options(resolved.parameters)
     if bases is None or len(bases) != view.num_observables:
@@ -226,7 +228,8 @@ def _estimate(view: PreparedView, dem, matrix, options, schema: MetadataSchema) 
     conditional_depth = options["conditional_relift_depth"]
 
     # Charge the largest one-shot search pool to the per-engine allocation.
-    slots = 3 * members + 6 * width + 8
+    # Lee mode retains three full-color solutions and the selected support.
+    slots = 8 if options["color_selection"] == "lee_shared" else 3 * members + 6 * width + 8
     if depth:
         slots += 3 * members + 3 * width * depth
     if options["final_score"] == "global_fault_mwe":

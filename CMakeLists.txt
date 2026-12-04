@@ -13,6 +13,7 @@ add_library(chromalift_native STATIC
     cpp/correlation/conditional_search.cc
     cpp/decoder/decoder.cc
     cpp/decoder/baseline.cc
+    cpp/decoder/lee_shared.cc
     cpp/dem/color.cc
     cpp/dem/model.cc
     cpp/dem/projection.cc

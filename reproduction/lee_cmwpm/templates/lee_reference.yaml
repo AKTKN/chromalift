@@ -1,0 +1,13 @@
+experiment: lee_tri_optimal_reference
+points:
+  distances: [3, 5, 7, 9, 11]
+  p_values: [0.001, 0.002, 0.003, 0.005]
+  memory_bases: [X, Z]
+  rounds_multiplier: 4
+sampling:
+  max_shots: 1000000
+  max_errors: 1000
+  root_seed: 840172
+execution:
+  workers: 1
+  batch_shots: 1024

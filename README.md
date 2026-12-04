@@ -21,9 +21,9 @@ The default `global_fault_mwe` mode uses 12 ensemble members, `perturbation_alph
 
 If the initial beam contains no pair with a valid raw fault reconstruction, `decode_batch` raises `NoFeasiblePairError`, a subclass of `ValueError`. Its message includes the batch row and shot ID.
 
-## Legacy CSS baseline
+## CSS baseline selection
 
-Use the A0 configuration to run ordinary three-color concatenated matching, with independent X and Z selection under the original CSS priors.
+The ordinary CSS baseline uses `color_selection="independent"` by default. It selects X and Z corrections independently under the original CSS priors.
 
 ```python
 baseline = Decoder.from_dem(
@@ -38,7 +38,22 @@ baseline = Decoder.from_dem(
 
 An omitted `correlation_rounds` resolves to zero for `css_base`. Positive rounds require `global_fault_mwe`. The ensemble and initial relift defaults are shared between the modes. Use `global_fault_mwe` with `ensemble_size=1`, `relift_depth=0` and `correlation_rounds=0` to isolate global rescoring of the baseline candidates. [Baseline selection and reference comparison](docs/decisions/0004-baseline-selection.md)
 
-The decoder exposes `search_policy` as `chromalift-joint/1` or `chromalift-css/1`, and `weight_convention` as `pm24-log-odds/fixed-zero/1`. Record the model hash, resolved configuration, and shot IDs for reproducible runs. [Relift cache scope](docs/decisions/0006-cross-color-relift.md) · [Conditional prior domain](docs/decisions/0007-conditional-priors.md)
+The independent mode reports `chromalift-joint/1` or `chromalift-css/1` as its `search_policy`, and `pm24-log-odds/fixed-zero/1` as its `weight_convention`. Record the model hash, resolved configuration, and shot IDs for reproducible runs. [Relift cache scope](docs/decisions/0006-cross-color-relift.md) · [Conditional prior domain](docs/decisions/0007-conditional-priors.md)
+
+For the Lee reproduction, set `color_selection="lee_shared"` on the baseline above. It requires one ensemble member, zero relift depth, zero correlation rounds and representable CSS priors between zero and one half. It chooses a common color for X and Z using each color's full-graph, rescaled Stage 2 matching weight. Exact score ties use red, green, blue order. The reported `css_base` correction cost sums original-prior log odds. The shared mode reports `chromalift-lee-shared/1` as its `search_policy` and `pymatching-2.4.0-full-color-stage2-log-odds/1` as its `selection_weight_convention`. The detailed trace records the chosen color and per-color selection weights. [Stage 2 convention, matched-input oracle and tie audit](docs/decisions/0004-baseline-selection.md)
+
+## Lee reference reproduction
+
+Install the optional tools from this checkout. The reference command runs Lee's official cMWPM on independently generated circuits. Generate the YAML and run the A0 dataset using the catalog and simulator setup in the reproduction guide before comparing counts.
+
+```sh
+python -m pip install '.[reproduction]'
+chromalift-lee-reference --config lee_reference.yaml --output lee_counts.csv
+qec-benchmark summarize a0_dataset --decoder chromalift_a0_lee_shared --output a0_counts.csv
+chromalift-compare-reference --reference lee_counts.csv --simulator a0_counts.csv --output comparison.csv
+```
+
+The reproduction guide includes the pinned campaign setup, generator, PBS templates and X/Z per-round aggregate. It also describes the scope of the local Monte Carlo pilot. [Reproduction guide](reproduction/lee_cmwpm/README.md)
 
 ## Simulator and verification
 

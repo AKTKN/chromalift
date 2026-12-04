@@ -54,6 +54,16 @@ FinalScore parse_final_score(const std::string& name) {
     throw py::value_error("final_score must be global_fault_mwe or css_base");
 }
 
+ColorSelection parse_color_selection(const std::string& name) {
+    if (name == "independent") {
+        return ColorSelection::Independent;
+    }
+    if (name == "lee_shared") {
+        return ColorSelection::LeeShared;
+    }
+    throw py::value_error("color_selection must be independent or lee_shared");
+}
+
 py::dict raw_score_record(const JointScore& score) {
     return py::dict("feasible"_a=score.feasible, "raw_support"_a=score.raw_support,
                     "observables"_a=score.observables, "score"_a=score.score,
@@ -148,6 +158,15 @@ py::list trace_records(const std::vector<ShotTrace>& traces, const Decoder& deco
                         "stage1_calls"_a=stage1_calls, "stage2_calls"_a=stage2_calls + relift.calls);
         record["score_kind"] = final_score_name(decoder.final_score());
         record["score"] = shot.css_score;
+        if (shot.lee_shared) {
+            const auto& shared = *shot.lee_shared;
+            record["selected_shared_color"] = shared.color;
+            record["color_selection_weights"] = py::tuple(py::cast(shared.weights));
+            record["stage1_weight_scales"] = py::tuple(py::cast(shared.stage1_scales));
+            record["stage2_weight_scales"] = py::tuple(py::cast(shared.stage2_scales));
+            record["stage1_calls"] = shared.weights.size();
+            record["stage2_calls"] = shared.stage2_calls;
+        }
         if (shot.joint) {
             const auto& joint = *shot.joint;
             record["joint"] = joint_record(joint, decoder.joint_weight_scale());
@@ -304,15 +323,18 @@ void bind_decoder(py::module_& module) {
         .def(py::init([](std::shared_ptr<CompiledModel> model, std::size_t members, double alpha, std::uint64_t seed,
                          std::size_t beam_width, std::size_t relift_depth, bool early_stopping,
                          const std::string& final_score, std::size_t rounds, std::size_t correlation_beam_width,
-                         std::size_t conditional_relift_depth) {
+                         std::size_t conditional_relift_depth, const std::string& color_selection) {
             const auto score = parse_final_score(final_score);
+            const auto selection = parse_color_selection(color_selection);
             py::gil_scoped_release release;
             return std::make_unique<Decoder>(std::move(model), PerturbationConfig{members, alpha, seed},
                                              ReliftPolicy{beam_width, relift_depth, early_stopping}, score,
-                                             JointPolicy{rounds, correlation_beam_width, conditional_relift_depth});
+                                             JointPolicy{rounds, correlation_beam_width, conditional_relift_depth},
+                                             selection);
         }), "model"_a, "ensemble_size"_a, "perturbation_alpha"_a, "perturbation_seed"_a,
             "beam_width"_a, "relift_depth"_a, "early_stopping"_a, "final_score"_a,
-            "correlation_rounds"_a, "correlation_beam_width"_a, "conditional_relift_depth"_a)
+            "correlation_rounds"_a, "correlation_beam_width"_a, "conditional_relift_depth"_a,
+            py::kw_only(), "color_selection"_a="independent")
         .def_property_readonly("ensemble_size", [](const Decoder& decoder) { return decoder.perturbation().ensemble_size; })
         .def_property_readonly("perturbation_alpha", [](const Decoder& decoder) { return decoder.perturbation().alpha; })
         .def_property_readonly("perturbation_seed", [](const Decoder& decoder) { return decoder.perturbation().seed; })
@@ -320,6 +342,9 @@ void bind_decoder(py::module_& module) {
         .def_property_readonly("relift_depth", [](const Decoder& decoder) { return decoder.relift().relift_depth; })
         .def_property_readonly("early_stopping", [](const Decoder& decoder) { return decoder.relift().early_stopping; })
         .def_property_readonly("final_score", [](const Decoder& decoder) { return final_score_name(decoder.final_score()); })
+        .def_property_readonly("color_selection", [](const Decoder& decoder) {
+            return decoder.color_selection() == ColorSelection::LeeShared ? "lee_shared" : "independent";
+        })
         .def_property_readonly("correlation_rounds", [](const Decoder& decoder) { return decoder.joint().correlation_rounds; })
         .def_property_readonly("correlation_beam_width", [](const Decoder& decoder) { return decoder.joint().correlation_beam_width; })
         .def_property_readonly("conditional_relift_depth", [](const Decoder& decoder) { return decoder.joint().conditional_relift_depth; })
