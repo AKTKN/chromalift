@@ -1,0 +1,14 @@
+# Phase 09 — Profiling, regression and release readiness
+
+**Parent:** Require Phase 08 gate. Read docs/VALIDATION.md, docs/EXTENSIBILITY.md, docs/ARCHITECTURE.md, AGENTS.md. Optimize measured bottlenecks only, without changing the scientific algorithm or approved parameters. This phase completes implementation handoff; no future logical-gap algorithm.
+
+## Delegate
+
+- Research/profiling agent: run bounded release-build profiling on identical paired detector batches, inspect graph construction vs solve calls, weight update cost, Stage 2 cache, candidate operations, global score calls, conditional context cost and memory. Establish baseline measurements, actual bottlenecks, controlled optimization proposals and resource limits; do not infer from theory alone.
+- Implementer(s): parent selects measured improvements, e.g. reuse workspaces/arena, sparse XOR and adjacency, safe conditional local updates, cache and packed support; assign disjoint files. Preserve exact deterministic candidates/score policy, graph topology, tie and RNG. No uncontrolled parallelism or extra algorithm. If changing observable behavior, stop and obtain explicit scientific decision; don't present it as speed optimization.
+- Independent tester: compare before/after using identical raw model, shots and IDs; strict output/candidate/counter invariants where relevant (counters may legitimately reduce), verify solver objective, all ablations and previous tests; clean wheel and supported sanitizers. Evaluate bounded tri-optimal grid and other actually supported catalog schedules per VALIDATION.md. Report actual timings/counts and limitations, not theoretical estimates masquerading as data.
+- Docs/review: final real API, install/build/test reproduction, licenses/notices/source pins, measured performance tables and configurations, supported models, STATUS and phase evidence; review extension seam for future class-aware budget control without implementing it. Audit no unexpected sibling changes or private data leakage.
+
+## Gate
+
+Actual bounded profiling and paired regression results; improvements must preserve verified behavior (or explicitly documented objective-equivalent ties under agreed policy). All required correctness/build/integration suites pass, licensing and artifact packaging reviewed, source and docs accurate. If a proposed optimization fails or has no measured benefit, retain the simpler verified implementation and report result; no requirement to beat another decoder. Review final full diff, commit and push verified remote SHA. Publish final tracked phase receipt/status per workflow if needed, verify that remote too. Final report lists all repository branches and SHAs, commands and tests, actual benchmark counts/timings, scope and known limitations; do not claim an optimized or near-optimal decoder without measured evidence. Stop after Phase 09. No publication to PyPI, public repo visibility change, large campaign, or gap/soft-output work.

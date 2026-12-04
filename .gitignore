@@ -1,0 +1,33 @@
+# Build artifacts and local environments
+build/
+_build/
+_skbuild/
+dist/
+*.egg-info/
+*.so
+*.pyd
+*.dylib
+*.dll
+*.o
+*.obj
+*.a
+*.lib
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+.coverage
+htmlcov/
+CMakeUserPresets.json
+# local agent/run state (curated evidence belongs in docs/evidence)
+.chromalift-local/
+*.log
+logs/
+results/
+# IDE/OS local settings
+.vscode/
+.DS_Store
+Thumbs.db

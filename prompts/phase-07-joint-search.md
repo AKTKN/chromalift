@@ -1,0 +1,14 @@
+# Phase 07 — Global fault reconstruction and complete search policy
+
+**Parent:** Require Phase 06 gate. Read docs/ALGORITHM.md Section 6, docs/REQUIREMENTS.md, docs/EXTENSIBILITY.md, docs/VALIDATION.md. Implement the original raw-fault objective and full fixed-budget algorithm. This is the first phase that may expose the approved full defaults.
+
+## Delegate
+
+- Researcher: verify Q incidence T-join reduction, zero/singleton/two-entry columns, parallel raw IDs, signed/deterministic offsets, raw-vs-CSS score and quantization. Inspect earlier joint-scoring code and raw model convention. Derive exact tiny oracle and finite solve-count bounds. Establish precise score identity and failure rules.
+- Implementer A: `JointScorer` using sparse blossom on Q; return raw mechanism support, feasibility, original log-odds score and objective convention; validate Qf=e, H0f=s, O0f=Ocss e; cache per shot/model. No unbounded ILP/OSD fallback. Implementer B after interface fixed: joint policy defined in ALGORITHM.md (initial BxB, retain B feasible pairs, B_c distinct opposite contexts, Z|X then X|Z, conditional cMWPM+relift, union parents, global ranking, bounded sweeps and unchanged-state early stop). Activate approved parameter validation/defaults and prediction API. Keep legacy CSS reference mode separate, with provenance. Parent defines explicit no-feasible-pair behavior; a recovery policy must be bounded and independently reviewed, not silently invented.
+- Independent tester: enumerate all raw fault configurations on tiny graphs to compare feasibility, optimum, reconstructed support, raw score, observables, quantized-vs-floating distinction; test negative, deterministic, parallel and zero support. Verify pair Cartesian product, context association, pruning, parent monotonicity, stable ties, budget bounds/counters, infeasible paths and no leakage between shots, ablations including all zeros of depth/round and M=1, alpha=0. Explicitly compare global rescoring alone to legacy CSS selection. Run real small tri-optimal paired smoke, no large campaign.
+- Docs/review: document scoring domain, exactness conditions and quantization, failure handling, full API and actual defaults, search-policy version and future extension review. Verify no soft-output fields or forced class computations.
+
+## Gate
+
+Supported graph-domain min reconstruction matches independent oracle under declared weight representation; recomputed original score and every returned raw correction valid; full policy follows explicit ordering/conditioning and caps; no silent unsupported/failure output. Defaults and ablations run; earlier modes remain reproducible. Distinguish candidate restriction from full optimal decoder. All native/pytest regression suites, sanitizers where applicable. Parent commits, pushes and verifies.
