@@ -1,5 +1,6 @@
 """Independent tiny fiber and finite-beam oracles for cross-color relift."""
 
+from functools import partial
 from itertools import combinations
 import math
 
@@ -8,6 +9,9 @@ import pytest
 import stim
 
 from chromalift import Decoder, _chromalift
+
+
+_css_decoder = partial(Decoder.from_dem, final_score="css_base", ensemble_size=1, relift_depth=0)
 
 
 # A newly enumerated graph, distinct from the archived distance-five study.
@@ -170,7 +174,7 @@ def _check_relift_trace(predicted, shot, initial, width, depth, early):
 
 def test_equal_cost_distinct_supports_enable_a_second_layer_improvement():
     dem = _dem()
-    base = Decoder.from_dem(dem, observable_bases=("X",))
+    base = _css_decoder(dem, observable_bases=("X",))
     prediction, initial = base._decode_batch_details([_ROW])
     assert prediction.tolist() == [[False]]
     candidates = initial[0]["sectors"]["X"]["candidates"]
@@ -180,7 +184,7 @@ def test_equal_cost_distinct_supports_enable_a_second_layer_improvement():
         (1, [_FIRST, _UNLOCK, _ALTERNATE], (4, 2)),
         (2, [_BETTER, _FIRST, _UNLOCK, _ALTERNATE], (6, 9)),
     ):
-        decoder = Decoder.from_dem(dem, observable_bases=("X",), relift_depth=depth, beam_width=8)
+        decoder = _css_decoder(dem, observable_bases=("X",), relift_depth=depth, beam_width=8)
         predictions, shots = decoder._decode_batch_details([_ROW])
         shot = shots[0]
         layers = _check_relift_trace(predictions[0], shot, candidates, 8, depth, True)
@@ -195,7 +199,7 @@ def test_equal_cost_distinct_supports_enable_a_second_layer_improvement():
 @pytest.mark.parametrize("early", [True, False])
 def test_width_prunes_candidate_supports_and_early_stop_tracks_frontier(early):
     dem = _dem()
-    decoder = Decoder.from_dem(
+    decoder = _css_decoder(
         dem, observable_bases=("X",), relift_depth=5, beam_width=1, early_stopping=early
     )
     predictions, shots = decoder._decode_batch_details([_ROW])
@@ -209,7 +213,7 @@ def test_width_prunes_candidate_supports_and_early_stop_tracks_frontier(early):
 
 
 def test_two_retained_supports_prune_by_support_after_equal_cost():
-    decoder = Decoder.from_dem(_dem(), observable_bases=("X",), beam_width=2, relift_depth=1)
+    decoder = _css_decoder(_dem(), observable_bases=("X",), beam_width=2, relift_depth=1)
     predicted, shots = decoder._decode_batch_details([_ROW])
     shot = shots[0]
     candidates = shot["sectors"]["X"]["candidates"]
@@ -223,14 +227,14 @@ def test_ensemble_relift_keeps_stage1_and_base_lift_weights_and_shot_scope():
     settings = {"observable_bases": ("X",), "ensemble_size": 12, "perturbation_seed": 9}
     ids = [0, 1 << 45, 0]
     rows = [_ROW] * len(ids)
-    initial = Decoder.from_dem(dem, **settings)
-    disabled = Decoder.from_dem(dem, relift_depth=0, **settings)
+    initial = _css_decoder(dem, **settings)
+    disabled = _css_decoder(dem, relift_depth=0, **settings)
     baseline, ordinary = initial._decode_batch_details(rows, shot_ids=ids)
     same, unchanged = disabled._decode_batch_details(rows, shot_ids=ids)
     np.testing.assert_array_equal(same, baseline)
     assert unchanged == ordinary
 
-    decoder = Decoder.from_dem(dem, relift_depth=2, beam_width=8, **settings)
+    decoder = _css_decoder(dem, relift_depth=2, beam_width=8, **settings)
     predictions, shots = decoder._decode_batch_details(rows, shot_ids=ids)
     for new, old, predicted in zip(shots, ordinary, predictions, strict=True):
         seeds = old["sectors"]["X"]["candidates"]
@@ -257,4 +261,4 @@ def test_ensemble_relift_keeps_stage1_and_base_lift_weights_and_shot_scope():
 )
 def test_invalid_relift_options_raise(option):
     with pytest.raises((TypeError, ValueError, OverflowError)):
-        Decoder.from_dem(_dem(), observable_bases=("X",), **option)
+        _css_decoder(_dem(), observable_bases=("X",), **option)

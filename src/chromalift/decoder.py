@@ -20,17 +20,22 @@ def _checked_integer(value, *, name: str, low: int, high: int) -> int:
 
 
 class Decoder:
-    """Three-color concatenated matching with CSS-prior selection."""
+    """Bounded native color-code search with original raw-fault selection."""
 
     def __init__(
         self,
         model: _CompiledModel,
-        ensemble_size: int = 1,
+        ensemble_size: int = 12,
         perturbation_alpha: float = 1.0,
         perturbation_seed: int = 0,
         beam_width: int = 32,
-        relift_depth: int = 0,
+        relift_depth: int = 2,
         early_stopping: bool = True,
+        *,
+        final_score: str = "global_fault_mwe",
+        correlation_rounds: int | None = None,
+        correlation_beam_width: int = 4,
+        conditional_relift_depth: int = 2,
     ):
         ensemble_size = _checked_integer(
             ensemble_size, name="ensemble_size", low=1, high=np.iinfo(np.intp).max
@@ -44,12 +49,30 @@ class Decoder:
             raise ValueError("perturbation_alpha must be finite and in [0, 1]")
         beam_width = _checked_integer(beam_width, name="beam_width", low=1, high=np.iinfo(np.intp).max)
         relift_depth = _checked_integer(relift_depth, name="relift_depth", low=0, high=np.iinfo(np.intp).max)
+        if not isinstance(final_score, str):
+            raise TypeError("final_score must be a string")
+        if final_score not in ("global_fault_mwe", "css_base"):
+            raise ValueError("final_score must be global_fault_mwe or css_base")
+        if correlation_rounds is None:
+            correlation_rounds = int(final_score == "global_fault_mwe")
+        correlation_rounds = _checked_integer(
+            correlation_rounds, name="correlation_rounds", low=0, high=np.iinfo(np.intp).max
+        )
+        correlation_beam_width = _checked_integer(
+            correlation_beam_width, name="correlation_beam_width", low=1, high=np.iinfo(np.intp).max
+        )
+        conditional_relift_depth = _checked_integer(
+            conditional_relift_depth, name="conditional_relift_depth", low=0, high=np.iinfo(np.intp).max
+        )
+        if final_score == "css_base" and correlation_rounds:
+            raise ValueError("css_base requires correlation_rounds=0")
         if type(early_stopping) is not bool:
             raise TypeError("early_stopping must be a boolean")
         self._model = model
         self._decoder = _Decoder(
             model, ensemble_size, float(perturbation_alpha), perturbation_seed,
-            beam_width, relift_depth, early_stopping,
+            beam_width, relift_depth, early_stopping, final_score, correlation_rounds,
+            correlation_beam_width, conditional_relift_depth,
         )
 
     @classmethod
@@ -59,17 +82,18 @@ class Decoder:
         *,
         observable_bases: Iterable[str] | None = None,
         support_policy: str = "strict",
-        final_score: str = "css_base",
-        ensemble_size: int = 1,
+        final_score: str = "global_fault_mwe",
+        ensemble_size: int = 12,
         perturbation_alpha: float = 1.0,
         perturbation_seed: int = 0,
         beam_width: int = 32,
-        relift_depth: int = 0,
+        relift_depth: int = 2,
+        correlation_rounds: int | None = None,
+        correlation_beam_width: int = 4,
+        conditional_relift_depth: int = 2,
         early_stopping: bool = True,
     ) -> "Decoder":
         """Compile a raw DEM with Chromobius coordinates and explicit observable bases."""
-        if final_score != "css_base":
-            raise ValueError("final_score must be css_base")
         return cls(
             compile_model(dem, observable_bases=observable_bases, support_policy=support_policy),
             ensemble_size,
@@ -78,6 +102,10 @@ class Decoder:
             beam_width,
             relift_depth,
             early_stopping,
+            final_score=final_score,
+            correlation_rounds=correlation_rounds,
+            correlation_beam_width=correlation_beam_width,
+            conditional_relift_depth=conditional_relift_depth,
         )
 
     @property
@@ -94,7 +122,7 @@ class Decoder:
 
     @property
     def final_score(self) -> str:
-        return "css_base"
+        return self._decoder.final_score
 
     @property
     def ensemble_size(self) -> int:
@@ -119,6 +147,26 @@ class Decoder:
     @property
     def relift_depth(self) -> int:
         return self._decoder.relift_depth
+
+    @property
+    def correlation_rounds(self) -> int:
+        return self._decoder.correlation_rounds
+
+    @property
+    def correlation_beam_width(self) -> int:
+        return self._decoder.correlation_beam_width
+
+    @property
+    def conditional_relift_depth(self) -> int:
+        return self._decoder.conditional_relift_depth
+
+    @property
+    def search_policy(self) -> str:
+        return "chromalift-joint/1" if self.final_score == "global_fault_mwe" else "chromalift-css/1"
+
+    @property
+    def weight_convention(self) -> str:
+        return "pm24-log-odds/fixed-zero/1"
 
     @property
     def early_stopping(self) -> bool:

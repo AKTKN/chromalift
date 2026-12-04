@@ -40,7 +40,71 @@ py::dict relift_candidate(const Candidate& candidate) {
                     "lift_weight"_a=candidate.lift_weight);
 }
 
-py::list trace_records(const std::vector<ShotTrace>& traces, bool includes_relift) {
+const char* final_score_name(FinalScore score) {
+    return score == FinalScore::GlobalFaultMwe ? "global_fault_mwe" : "css_base";
+}
+
+FinalScore parse_final_score(const std::string& name) {
+    if (name == "css_base") {
+        return FinalScore::CssBase;
+    }
+    if (name == "global_fault_mwe") {
+        return FinalScore::GlobalFaultMwe;
+    }
+    throw py::value_error("final_score must be global_fault_mwe or css_base");
+}
+
+py::dict raw_score_record(const JointScore& score) {
+    return py::dict("feasible"_a=score.feasible, "raw_support"_a=score.raw_support,
+                    "observables"_a=score.observables, "score"_a=score.score,
+                    "quantized_weight"_a=score.quantized_weight);
+}
+
+py::dict pair_record(const PairSupports& supports) {
+    return py::dict("x_support"_a=supports.sectors[0], "z_support"_a=supports.sectors[1]);
+}
+
+py::list pair_records(const std::vector<PairSupports>& pairs) {
+    py::list records;
+    for (const auto& supports : pairs) {
+        records.append(pair_record(supports));
+    }
+    return records;
+}
+
+py::dict joint_record(const JointSearchResult& joint, double scale) {
+    py::list beam;
+    for (const auto& candidate : joint.beam) {
+        auto pair = raw_score_record(candidate.score);
+        pair["x_support"] = candidate.supports.sectors[0];
+        pair["z_support"] = candidate.supports.sectors[1];
+        beam.append(std::move(pair));
+    }
+    py::list directions;
+    for (const auto& direction : joint.directions) {
+        py::list expansions;
+        for (const auto& expansion : direction.expansions) {
+            expansions.append(py::dict("conditioning_support"_a=expansion.conditioning_support,
+                                       "target_supports"_a=expansion.target_supports));
+        }
+        directions.append(py::dict("conditioned_basis"_a=(direction.conditioned_basis == Basis::X ? "X" : "Z"),
+                                    "expansions"_a=expansions, "beam"_a=pair_records(direction.beam)));
+    }
+    const auto& stats = joint.stats;
+    return py::dict("beam"_a=beam, "initial_beam"_a=pair_records(joint.initial_beam),
+                    "directions"_a=directions, "weight_scale"_a=scale,
+                    "initial_pairs"_a=stats.initial_pairs, "score_calls"_a=stats.score_calls,
+                    "cache_hits"_a=stats.cache_hits, "infeasible_pairs"_a=stats.infeasible_pairs,
+                    "correlation_sweeps"_a=stats.correlation_sweeps, "contexts"_a=stats.contexts,
+                    "infeasible_contexts"_a=stats.infeasible_contexts,
+                    "conditional_stage1_calls"_a=stats.conditional_stage1_calls,
+                    "conditional_stage2_calls"_a=stats.conditional_stage2_calls,
+                    "conditional_relift_calls"_a=stats.conditional_relift_calls,
+                    "conditional_relift_cache_hits"_a=stats.conditional_relift_cache_hits,
+                    "early_stopped"_a=stats.early_stopped);
+}
+
+py::list trace_records(const std::vector<ShotTrace>& traces, const Decoder& decoder) {
     py::list records;
     for (const auto& shot : traces) {
         py::dict sectors;
@@ -81,7 +145,18 @@ py::list trace_records(const std::vector<ShotTrace>& traces, bool includes_relif
         }
         py::dict record("sectors"_a=sectors, "css_score"_a=shot.css_score,
                         "stage1_calls"_a=stage1_calls, "stage2_calls"_a=stage2_calls + relift.calls);
-        if (includes_relift) {
+        record["score_kind"] = final_score_name(decoder.final_score());
+        record["score"] = shot.css_score;
+        if (shot.joint) {
+            const auto& joint = *shot.joint;
+            record["joint"] = joint_record(joint, decoder.joint_weight_scale());
+            record["score"] = joint.beam.front().score.score;
+            record["initial_stage1_calls"] = stage1_calls;
+            record["initial_stage2_calls"] = stage2_calls + relift.calls;
+            record["stage1_calls"] = stage1_calls + joint.stats.conditional_stage1_calls;
+            record["stage2_calls"] = stage2_calls + relift.calls + joint.stats.conditional_stage2_calls;
+        }
+        if (decoder.relift().relift_depth > 0) {
             record["relift_iterations"] = relift_iterations;
             record["relift_calls"] = relift.calls;
             record["relift_cache_hits"] = relift.cache_hits;
@@ -200,26 +275,37 @@ py::dict conditional_record(const ConditionalCandidates& result) {
 }  // namespace
 
 void bind_decoder(py::module_& module) {
+    py::register_exception<NoFeasiblePairError>(module, "NoFeasiblePairError", PyExc_ValueError);
     py::class_<Decoder>(module, "_Decoder")
         .def(py::init([](std::shared_ptr<CompiledModel> model, std::size_t members, double alpha, std::uint64_t seed,
-                         std::size_t beam_width, std::size_t relift_depth, bool early_stopping) {
+                         std::size_t beam_width, std::size_t relift_depth, bool early_stopping,
+                         const std::string& final_score, std::size_t rounds, std::size_t correlation_beam_width,
+                         std::size_t conditional_relift_depth) {
+            const auto score = parse_final_score(final_score);
+            py::gil_scoped_release release;
             return std::make_unique<Decoder>(std::move(model), PerturbationConfig{members, alpha, seed},
-                                             ReliftPolicy{beam_width, relift_depth, early_stopping});
+                                             ReliftPolicy{beam_width, relift_depth, early_stopping}, score,
+                                             JointPolicy{rounds, correlation_beam_width, conditional_relift_depth});
         }), "model"_a, "ensemble_size"_a, "perturbation_alpha"_a, "perturbation_seed"_a,
-            "beam_width"_a, "relift_depth"_a, "early_stopping"_a)
+            "beam_width"_a, "relift_depth"_a, "early_stopping"_a, "final_score"_a,
+            "correlation_rounds"_a, "correlation_beam_width"_a, "conditional_relift_depth"_a)
         .def_property_readonly("ensemble_size", [](const Decoder& decoder) { return decoder.perturbation().ensemble_size; })
         .def_property_readonly("perturbation_alpha", [](const Decoder& decoder) { return decoder.perturbation().alpha; })
         .def_property_readonly("perturbation_seed", [](const Decoder& decoder) { return decoder.perturbation().seed; })
         .def_property_readonly("beam_width", [](const Decoder& decoder) { return decoder.relift().beam_width; })
         .def_property_readonly("relift_depth", [](const Decoder& decoder) { return decoder.relift().relift_depth; })
         .def_property_readonly("early_stopping", [](const Decoder& decoder) { return decoder.relift().early_stopping; })
+        .def_property_readonly("final_score", [](const Decoder& decoder) { return final_score_name(decoder.final_score()); })
+        .def_property_readonly("correlation_rounds", [](const Decoder& decoder) { return decoder.joint().correlation_rounds; })
+        .def_property_readonly("correlation_beam_width", [](const Decoder& decoder) { return decoder.joint().correlation_beam_width; })
+        .def_property_readonly("conditional_relift_depth", [](const Decoder& decoder) { return decoder.joint().conditional_relift_depth; })
         .def("workspace_builds", &Decoder::workspace_builds)
         .def("decode_batch", [](Decoder& decoder, const py::array& samples, const py::array& shot_ids) {
             return decode(decoder, samples, shot_ids, false).first;
         }, "samples"_a, "shot_ids"_a)
         .def("decode_batch_details", [](Decoder& decoder, const py::array& samples, const py::array& shot_ids) {
             auto [predictions, outcome] = decode(decoder, samples, shot_ids, true);
-            return py::make_tuple(std::move(predictions), trace_records(outcome.traces, decoder.relift().relift_depth > 0));
+            return py::make_tuple(std::move(predictions), trace_records(outcome.traces, decoder));
         }, "samples"_a, "shot_ids"_a);
     module.def("_stage1_weights", &perturbation_weights, "probabilities"_a, "alpha"_a, "seed"_a,
                "shot_id"_a, "stream_id"_a, "member"_a);
@@ -256,6 +342,16 @@ void bind_decoder(py::module_& module) {
     }, "model"_a, "context"_a, "target_syndrome"_a,
        "seed_supports"_a=std::vector<std::vector<std::size_t>>{}, "beam_width"_a=32,
        "relift_depth"_a=0, "early_stopping"_a=true);
+
+    py::class_<JointScorer>(module, "_JointScorer")
+        .def(py::init<const CompiledModel&>(), "model"_a, py::keep_alive<1, 2>())
+        .def("score", [](JointScorer& scorer, const std::vector<std::size_t>& x,
+                         const std::vector<std::size_t>& z, const std::vector<std::uint8_t>& syndrome) {
+            auto result = raw_score_record(scorer.score(x, z, syndrome));
+            result["weight_scale"] = scorer.weight_scale();
+            return result;
+        }, "x_support"_a, "z_support"_a, "raw_syndrome"_a)
+        .def("workspace_builds", &JointScorer::workspace_builds);
 }
 
 }  // namespace chromalift

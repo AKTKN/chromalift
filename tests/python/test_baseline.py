@@ -1,6 +1,7 @@
 """Exhaustive small-model checks for the native two-stage baseline."""
 
 from dataclasses import dataclass
+from functools import partial
 from itertools import combinations
 import math
 
@@ -9,6 +10,9 @@ import pytest
 import stim
 
 from chromalift import Decoder
+
+
+_css_decoder = partial(Decoder.from_dem, final_score="css_base", ensemble_size=1, relift_depth=0)
 
 
 @dataclass(frozen=True)
@@ -144,7 +148,7 @@ def _assert_fiber_candidates(predictions, records, rows, colors, events):
 
 
 def test_baseline_all_syndromes_and_all_color_fibers():
-    decoder = Decoder.from_dem(_dem(_COLORS, _EVENTS), observable_bases=("X",), final_score="css_base")
+    decoder = _css_decoder(_dem(_COLORS, _EVENTS), observable_bases=("X",))
     rows = np.array([[bits >> i & 1 for i in range(4)] for bits in range(16)], dtype=np.int16)
     predictions, records = decoder._decode_batch_details(rows)
     _assert_fiber_candidates(predictions, records, rows, _COLORS, _EVENTS)
@@ -163,7 +167,7 @@ def test_infeasible_color_lift_does_not_hide_a_valid_alternative():
     # D0 because those restriction choices exclude the only D0 variable.
     colors = (0, 1, 2)
     events = (Event(0.01, (0, 1), (0,)), Event(0.2, (1, 2)), Event(0.25, (2,)))
-    decoder = Decoder.from_dem(_dem(colors, events), observable_bases=("X",))
+    decoder = _css_decoder(_dem(colors, events), observable_bases=("X",))
     rows = [[1, 1, 0]]
     predictions, shots = decoder._decode_batch_details(rows)
     _assert_fiber_candidates(predictions, shots, rows, colors, events)
@@ -174,7 +178,7 @@ def test_infeasible_color_lift_does_not_hide_a_valid_alternative():
 
 
 def test_infeasible_shot_fails_and_workspace_can_decode_afterwards():
-    decoder = Decoder.from_dem(_dem((0, 1), (Event(0.1, (0, 1), (0,)),)), observable_bases=("X",))
+    decoder = _css_decoder(_dem((0, 1), (Event(0.1, (0, 1), (0,)),)), observable_bases=("X",))
     with pytest.raises(ValueError):
         decoder.decode_batch([[0, 0], [0, 1], [1, 1]])
     assert decoder.decode_batch([[0, 0], [1, 1]]).tolist() == [[False], [True]]
@@ -187,7 +191,7 @@ def test_signed_and_fixed_priors_in_both_sectors_preserve_observable_order():
         error(0.75) L0
         detector(0,0,0,0) D0
     """)
-    decoder = Decoder.from_dem(dem, observable_bases=("Z", "X"))
+    decoder = _css_decoder(dem, observable_bases=("Z", "X"))
     predictions, records = decoder._decode_batch_details([[1], [1]])
     np.testing.assert_array_equal(predictions, [[True, True], [True, True]])
     assert records[0] == records[1]
@@ -205,7 +209,7 @@ def test_signed_and_fixed_priors_in_both_sectors_preserve_observable_order():
 
 def test_equal_parallel_scores_are_repeatable_and_empty_batch_keeps_shape():
     events = (Event(0.125, (0,), (0,)), Event(0.125, (0,)))
-    decoder = Decoder.from_dem(_dem((0,), events), observable_bases=("X",))
+    decoder = _css_decoder(_dem((0,), events), observable_bases=("X",))
     predictions, records = decoder._decode_batch_details([[0], [1], [1]])
     assert records[1] == records[2]
     assert predictions.tolist() == [[False], [True], [True]]
@@ -218,10 +222,10 @@ def test_equal_parallel_scores_are_repeatable_and_empty_batch_keeps_shape():
 
 
 def test_no_detectors_no_observables_and_strided_integer_input():
-    empty = Decoder.from_dem(stim.DetectorErrorModel())
+    empty = _css_decoder(stim.DetectorErrorModel())
     result = empty.decode_batch(np.empty((3, 0), dtype=np.uint8))
     assert result.dtype == np.bool_ and result.shape == (3, 0)
-    decoder = Decoder.from_dem(_dem(_COLORS, _EVENTS), observable_bases=("X",))
+    decoder = _css_decoder(_dem(_COLORS, _EVENTS), observable_bases=("X",))
     data = np.zeros((5, 8), dtype=np.uint64)
     data[0, 0] = data[1, 4] = 1
     strided = data[::-1, ::2]
@@ -238,19 +242,19 @@ def test_no_detectors_no_observables_and_strided_integer_input():
     ],
 )
 def test_sample_matrix_validation_happens_before_narrowing(data):
-    decoder = Decoder.from_dem(_dem((0,), (Event(0.125, (0,), (0,)),)), observable_bases=("X",))
+    decoder = _css_decoder(_dem((0,), (Event(0.125, (0,), (0,)),)), observable_bases=("X",))
     with pytest.raises((TypeError, ValueError)):
         decoder.decode_batch(data)
 
 
 @pytest.mark.parametrize("bad", ([], [True], [1.0], [-1], [[1]], np.array([2**63], dtype=np.uint64)))
 def test_shot_ids_are_integer_nonnegative_width_matched_int64(bad):
-    decoder = Decoder.from_dem(_dem((0,), (Event(0.125, (0,), (0,)),)), observable_bases=("X",))
+    decoder = _css_decoder(_dem((0,), (Event(0.125, (0,), (0,)),)), observable_bases=("X",))
     with pytest.raises((TypeError, ValueError, OverflowError)):
         decoder.decode_batch([[1]], shot_ids=bad)
 
 
-def test_baseline_constructor_rejects_unimplemented_score():
+def test_constructor_rejects_unknown_final_score():
     dem = _dem((0,), (Event(0.125, (0,), (0,)),))
     with pytest.raises(ValueError):
-        Decoder.from_dem(dem, observable_bases=("X",), final_score="global_fault_mwe")
+        _css_decoder(dem, observable_bases=("X",), final_score="invalid")

@@ -198,7 +198,9 @@ def _fresh_target_attempts(priors, syndrome):
         target.append("error", [float(q)], targets)
     for row in range(3):
         target.append("detector", [row, 0, 0, row + 3], [stim.target_relative_detector_id(row)])
-    fresh = Decoder.from_dem(target, observable_bases=("Z",))
+    fresh = Decoder.from_dem(
+        target, observable_bases=("Z",), final_score="css_base", ensemble_size=1, relift_depth=0
+    )
     _, details = fresh._decode_batch_details([syndrome])
     return details[0]["sectors"]["Z"]["candidates"]
 

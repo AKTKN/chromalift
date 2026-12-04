@@ -90,6 +90,10 @@ void PriorMatcher::restore_base_weights() {
     }
 }
 
+double PriorMatcher::weight_scale() const {
+    return matcher_->weight_scale();
+}
+
 std::size_t PriorMatcher::workspace_builds() const {
     return matcher_->workspace_builds();
 }

@@ -192,7 +192,9 @@ def test_lee_pinned_baseline_same_projected_model(lee_api, tmp_path, distance, b
         decompose_errors=False, approximate_disjoint_errors=False, allow_gauge_detectors=False
     )
     rows, true_obs, _ = dem.compile_sampler(seed=_SEED).sample(_SHOTS)
-    decoder = Decoder.from_dem(dem, observable_bases=(basis,), final_score="css_base")
+    decoder = Decoder.from_dem(
+        dem, observable_bases=(basis,), final_score="css_base", ensemble_size=1, relift_depth=0
+    )
     predicted_obs, records = decoder._decode_batch_details(rows)
     comparisons = {sector: _compare_sector(lee_api, dem, rows, records, basis, sector) for sector in ("X", "Z")}
     reference = comparisons[basis][0].reshape(_SHOTS, 1)

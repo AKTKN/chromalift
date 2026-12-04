@@ -1,5 +1,6 @@
 """Independent RNG and fresh-matching oracles for Stage 1 perturbations."""
 
+from functools import partial
 from itertools import combinations, islice
 import math
 
@@ -9,6 +10,9 @@ import stim
 
 from chromalift import Decoder, _chromalift
 from chromalift._model import compile_model
+
+
+_css_decoder = partial(Decoder.from_dem, final_score="css_base", ensemble_size=1, relift_depth=0)
 
 
 _UINT64_MASK = (1 << 64) - 1
@@ -157,7 +161,7 @@ def _assert_fiber_optimum(syndrome, topology, lift_rows, selection, weights, act
 def test_twelve_members_use_fresh_equivalent_stage1_and_frozen_stage2():
     dem = _two_sector_model()
     config = {"observable_bases": ("Z", "X"), "ensemble_size": 12, "perturbation_alpha": 1.0}
-    decoder = Decoder.from_dem(dem, **config)
+    decoder = _css_decoder(dem, **config)
     rows = np.array([[0, 0, 1, 1] * 2, [1, 0, 1, 0, 0, 0, 1, 1], [0] * 8,
                      [0, 0, 1, 1, 1, 0, 1, 0], [0, 0, 1, 1] * 2], dtype=bool)
     ids = np.array([0, 1, 1 << 47, (1 << 63) - 1, 0], dtype=np.int64)
@@ -217,7 +221,7 @@ def test_twelve_members_use_fresh_equivalent_stage1_and_frozen_stage2():
         assert set(np.flatnonzero(prediction)) == all_observables
 
     assert tuple(decoder._workspace_builds()) == builds
-    _, baseline = Decoder.from_dem(dem, observable_bases=("Z", "X"))._decode_batch_details(rows)
+    _, baseline = _css_decoder(dem, observable_bases=("Z", "X"))._decode_batch_details(rows)
     assert shots[0]["css_score"] < baseline[0]["css_score"]
     winner = shots[0]["sectors"]["X"]
     assert (winner["selected_color"], winner["selected_member"]) == (0, 8)
@@ -241,18 +245,18 @@ def test_twelve_members_use_fresh_equivalent_stage1_and_frozen_stage2():
     np.testing.assert_array_equal(local, explicit)
     assert local_trace == explicit_trace
     assert tuple(decoder._workspace_builds()) == builds
-    alternate = Decoder.from_dem(dem, perturbation_seed=_UINT64_MASK, **config)
+    alternate = _css_decoder(dem, perturbation_seed=_UINT64_MASK, **config)
     assert alternate._decode_batch_details(rows, shot_ids=ids)[1][0] != shots[0]
 
 
 def test_member_one_and_alpha_zero_match_the_baseline_exactly():
     dem = _two_sector_model()
     rows = [[0, 0, 1, 1] * 2, [0] * 8]
-    reference = Decoder.from_dem(dem, observable_bases=("Z", "X"))
+    reference = _css_decoder(dem, observable_bases=("Z", "X"))
     predicted, expected = reference._decode_batch_details(rows)
     for options in ({"ensemble_size": 1, "perturbation_seed": 7},
                     {"ensemble_size": 12, "perturbation_alpha": 0, "perturbation_seed": 7}):
-        decoder = Decoder.from_dem(dem, observable_bases=("Z", "X"), **options)
+        decoder = _css_decoder(dem, observable_bases=("Z", "X"), **options)
         actual, details = decoder._decode_batch_details(rows, shot_ids=[0, (1 << 63) - 1])
         np.testing.assert_array_equal(actual, predicted)
         assert details == expected
@@ -267,7 +271,7 @@ def test_fixed_priors_stay_fixed_in_active_perturbations():
         detector(1,0,0,1) D1
         detector(2,0,0,2) D2
     """)
-    decoder = Decoder.from_dem(dem, observable_bases=("X",), ensemble_size=12, perturbation_alpha=1)
+    decoder = _css_decoder(dem, observable_bases=("X",), ensemble_size=12, perturbation_alpha=1)
     predictions, shots = decoder._decode_batch_details([[1, 1, 0], [1, 0, 0]], shot_ids=[0, 17])
     assert predictions.tolist() == [[True], [True]]
     for row, shot in enumerate(shots):
@@ -282,12 +286,12 @@ def test_fixed_priors_stay_fixed_in_active_perturbations():
 @pytest.mark.parametrize("p", [0.25000000000000006, 0.75])
 def test_stochastic_domain_rejection_preserves_signed_baseline(p):
     model = stim.DetectorErrorModel(f"error({p}) D0 L0\ndetector(0,0,0,0) D0")
-    exact = Decoder.from_dem(model, observable_bases=("X",), ensemble_size=1)
+    exact = _css_decoder(model, observable_bases=("X",), ensemble_size=1)
     assert exact.decode_batch([[1]]).tolist() == [[True]]
-    disabled = Decoder.from_dem(model, observable_bases=("X",), ensemble_size=12, perturbation_alpha=0)
+    disabled = _css_decoder(model, observable_bases=("X",), ensemble_size=12, perturbation_alpha=0)
     assert disabled.decode_batch([[1]]).tolist() == [[True]]
     with pytest.raises(ValueError, match="[Pp]erturb|nonnegative|negative"):
-        Decoder.from_dem(model, observable_bases=("X",), ensemble_size=12, perturbation_alpha=1)
+        _css_decoder(model, observable_bases=("X",), ensemble_size=12, perturbation_alpha=1)
 
 
 @pytest.mark.parametrize(
@@ -302,7 +306,7 @@ def test_stochastic_domain_rejection_preserves_signed_baseline(p):
 )
 def test_perturbation_numeric_options_are_validated(option):
     with pytest.raises((TypeError, ValueError, OverflowError)):
-        Decoder.from_dem(_two_sector_model(), observable_bases=("Z", "X"), **option)
+        _css_decoder(_two_sector_model(), observable_bases=("Z", "X"), **option)
 
 
 def test_direct_decoder_construction_validates_perturbation_options():

@@ -19,6 +19,7 @@ public:
     MatchingResult solve(std::span<const std::size_t> odd_nodes);
     void set_active_weights(std::span<const double> weights);
     void restore_base_weights();
+    double weight_scale() const;
     std::size_t workspace_builds() const;
 
 private:

@@ -38,15 +38,20 @@ std::optional<Candidate> decode_sector(SectorDecoder& decoder, std::span<const s
     return best;
 }
 
-std::optional<Candidate> decode_relift(SectorDecoder& decoder,
-                                       const std::array<ColorDecomposition, 3>& colors,
-                                       const ReliftPolicy& policy, std::span<const std::uint8_t> syndrome,
-                                       std::uint64_t shot_id, SectorTrace* trace) {
-    ReliftOperator relift(decoder, colors, syndrome);
+std::vector<Candidate> decode_sector_beam(SectorDecoder& decoder,
+                                          const std::array<ColorDecomposition, 3>& colors,
+                                          const ReliftPolicy& policy, std::span<const std::uint8_t> syndrome,
+                                          std::uint64_t shot_id, SectorTrace* trace) {
+    std::optional<ReliftOperator> relift;
+    if (policy.relift_depth > 0) {
+        relift.emplace(decoder, colors, syndrome);
+    }
     std::vector<Candidate> seeds;
     for (std::size_t color = 0; color < colors.size(); ++color) {
         auto attempts = decoder.generate_ensemble(color, syndrome, shot_id);
-        relift.remember(attempts);
+        if (relift) {
+            relift->remember(attempts);
+        }
         for (auto& attempt : attempts) {
             if (attempt.candidate) {
                 if (trace) {
@@ -60,30 +65,50 @@ std::optional<Candidate> decode_relift(SectorDecoder& decoder,
             }
         }
     }
-    auto search = search_relift(std::move(seeds), policy, relift, trace != nullptr);
-    if (search.beam.empty()) {
-        return std::nullopt;
+    auto search = relift ? search_relift(std::move(seeds), policy, *relift, trace != nullptr)
+                         : ReliftSearch{top_beam(std::move(seeds), policy.beam_width), 0, {}};
+    if (trace && !search.beam.empty()) {
+        trace->selected_color = search.beam.front().color;
+        trace->selected_member = search.beam.front().member;
+        trace->search = search;
+        if (relift) {
+            trace->relift = relift->stats();
+        }
     }
-    if (!trace) {
-        return std::move(search.beam.front());
-    }
-    trace->selected_color = search.beam.front().color;
-    trace->selected_member = search.beam.front().member;
-    trace->search = std::move(search);
-    trace->relift = relift.stats();
-    return trace->search.beam.front();
+    return std::move(search.beam);
 }
 
 }  // namespace
 
-Decoder::Decoder(std::shared_ptr<const CompiledModel> model, PerturbationConfig perturbation, ReliftPolicy relift)
+Decoder::Decoder(std::shared_ptr<const CompiledModel> model, PerturbationConfig perturbation, ReliftPolicy relift,
+                 FinalScore final_score, JointPolicy joint)
     : model_(require_model(std::move(model))),
       perturbation_(perturbation),
       relift_(relift),
+      final_score_(final_score),
+      joint_(joint),
       sectors_{SectorDecoder(model_->projection.sectors[0], model_->colors[0], perturbation_),
                SectorDecoder(model_->projection.sectors[1], model_->colors[1], perturbation_)} {
     if (relift_.beam_width == 0) {
         throw std::invalid_argument("Beam width must be positive");
+    }
+    if (joint_.correlation_beam_width == 0) {
+        throw std::invalid_argument("Correlation beam width must be positive");
+    }
+    switch (final_score_) {
+        case FinalScore::CssBase:
+            if (joint_.correlation_rounds > 0) {
+                throw std::invalid_argument("css_base requires correlation_rounds=0");
+            }
+            break;
+        case FinalScore::GlobalFaultMwe:
+            joint_scorer_ = std::make_unique<JointScorer>(*model_);
+            if (joint_.correlation_rounds > 0) {
+                conditional_priors_ = std::make_unique<const ConditionalPriorEngine>(*model_);
+            }
+            break;
+        default:
+            throw std::invalid_argument("Unknown final score");
     }
 }
 
@@ -92,6 +117,13 @@ std::pair<std::size_t, std::size_t> Decoder::workspace_builds() const {
     const auto [x1, x2] = sectors_[0].workspace_builds();
     const auto [z1, z2] = sectors_[1].workspace_builds();
     return {x1 + z1, x2 + z2};
+}
+
+double Decoder::joint_weight_scale() const {
+    if (!joint_scorer_) {
+        throw std::logic_error("The CSS scoring mode has no raw-fault weight scale");
+    }
+    return joint_scorer_->weight_scale();
 }
 
 DecodeResult Decoder::decode_batch(std::span<const std::uint8_t> samples,
@@ -117,32 +149,73 @@ DecodeResult Decoder::decode_batch(std::span<const std::uint8_t> samples,
     if (trace) {
         result.traces.resize(shots);
     }
-    std::vector<std::uint8_t> syndrome;
+    std::array<std::vector<std::uint8_t>, 2> syndromes;
     for (std::size_t row = 0; row < shots; ++row) {
+        const auto raw_syndrome = samples.subspan(row * num_detectors, num_detectors);
+        auto* shot_trace = trace ? &result.traces[row] : nullptr;
+        const auto shot_id = static_cast<std::uint64_t>(shot_ids[row]);
+        std::array<std::vector<Candidate>, 2> initial;
+        const auto predict = [&](std::span<const std::size_t> observables) {
+            for (auto observable : observables) {
+                result.predictions[row * num_observables + observable] = 1;
+            }
+        };
         for (std::size_t sector = 0; sector < sectors_.size(); ++sector) {
             const auto& projected = model_->projection.sectors[sector];
             if (projected.detector_ids.empty() && projected.variables.empty()) {
+                if (joint_scorer_) {
+                    initial[sector].push_back(Candidate{});
+                    if (shot_trace) {
+                        shot_trace->sectors[sector].search.beam = initial[sector];
+                    }
+                }
                 continue;
             }
+            auto& syndrome = syndromes[sector];
             syndrome.clear();
             for (auto detector : projected.detector_ids) {
-                syndrome.push_back(samples[row * num_detectors + detector]);
+                syndrome.push_back(raw_syndrome[detector]);
             }
-            auto* sector_trace = trace ? &result.traces[row].sectors[sector] : nullptr;
-            const auto shot_id = static_cast<std::uint64_t>(shot_ids[row]);
-            const auto best = relift_.relift_depth == 0
-                ? decode_sector(sectors_[sector], syndrome, shot_id, sector_trace)
-                : decode_relift(sectors_[sector], model_->colors[sector], relift_, syndrome, shot_id, sector_trace);
+            auto* sector_trace = shot_trace ? &shot_trace->sectors[sector] : nullptr;
+            if (joint_scorer_) {
+                auto& beam = initial[sector];
+                beam = decode_sector_beam(sectors_[sector], model_->colors[sector], relift_, syndrome,
+                                          shot_id, sector_trace);
+                if (shot_trace && !beam.empty()) {
+                    shot_trace->css_score += beam.front().css_score;
+                }
+                continue;
+            }
+            std::optional<Candidate> best;
+            if (relift_.relift_depth == 0) {
+                best = decode_sector(sectors_[sector], syndrome, shot_id, sector_trace);
+            } else {
+                auto beam = decode_sector_beam(sectors_[sector], model_->colors[sector], relift_, syndrome,
+                                               shot_id, sector_trace);
+                if (!beam.empty()) {
+                    best = std::move(beam.front());
+                }
+            }
             if (!best) {
                 const auto* basis = projected.basis == Basis::X ? "X" : "Z";
                 throw std::invalid_argument("No valid CSS correction for batch row " + std::to_string(row) +
                                             " in the " + basis + " sector");
             }
-            for (auto observable : best->observables) {
-                result.predictions[row * num_observables + observable] = 1;
+            predict(best->observables);
+            if (shot_trace) {
+                shot_trace->css_score += best->css_score;
             }
-            if (trace) {
-                result.traces[row].css_score += best->css_score;
+        }
+        if (joint_scorer_) {
+            auto joint = search_joint(*model_, *joint_scorer_, conditional_priors_.get(), initial,
+                                      syndromes, raw_syndrome, relift_, joint_, trace);
+            if (joint.beam.empty()) {
+                throw NoFeasiblePairError("No feasible raw fault pair for batch row " + std::to_string(row) +
+                                          " (shot ID " + std::to_string(shot_id) + ")");
+            }
+            predict(joint.beam.front().score.observables);
+            if (shot_trace) {
+                shot_trace->joint = std::move(joint);
             }
         }
     }

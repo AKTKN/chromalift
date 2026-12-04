@@ -18,7 +18,9 @@ add_library(chromalift_native STATIC
     cpp/dem/projection.cc
     cpp/matching/matching.cc
     cpp/matching/prior_matching.cc
+    cpp/scoring/joint_scorer.cc
     cpp/search/beam.cc
+    cpp/search/joint_search.cc
     cpp/search/perturbation.cc
     cpp/search/relift.cc
     ${SPARSE_BLOSSOM}/flooder/detector_node.cc
@@ -84,6 +86,9 @@ if(CHROMALIFT_BUILD_TESTS)
     add_executable(test_conditional tests/cpp/test_conditional.cc)
     target_link_libraries(test_conditional PRIVATE chromalift_native)
     add_test(NAME conditional_oracle COMMAND test_conditional)
+    add_executable(test_joint tests/cpp/test_joint.cc)
+    target_link_libraries(test_joint PRIVATE chromalift_native)
+    add_test(NAME joint_oracle COMMAND test_joint)
     set_tests_properties(matching_oracle dem_model_oracle baseline_oracle perturbation_oracle relift_oracle conditional_oracle
-        PROPERTIES TIMEOUT 30)
+        joint_oracle PROPERTIES TIMEOUT 30)
 endif()
