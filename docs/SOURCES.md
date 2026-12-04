@@ -63,6 +63,12 @@ build and benchmark. [Third-party notices](../THIRD_PARTY_NOTICES.md), [Phase 00
   reference for relifting from the original three baseline supports.
   ChromaLift uses those identities with iterative native beam expansion.
   [Pinned relift source](https://github.com/AKTKN/color-code-stim/blob/7eef18bcef15aeb8e766a5a7c6a462fddfae2bf7/src/color_code_stim/decoders/cross_color_relifting.py), [Stage 2 alignment source](https://github.com/AKTKN/color-code-stim/blob/7eef18bcef15aeb8e766a5a7c6a462fddfae2bf7/src/color_code_stim/decoders/color_correlated_decoding.py#L107-L173), [license](https://github.com/AKTKN/color-code-stim/blob/7eef18bcef15aeb8e766a5a7c6a462fddfae2bf7/LICENSE), [cross-color relift decision](decisions/0006-cross-color-relift.md).
+- **Historical prior reweighting** in that fork includes single-guide
+  source conditioning at `57a61556c3f555a045eeadf4bcc200e36219abb7`,
+  conditioning the selected X/Z DEM sources at `7a1eff063eaf39196399ce5e9a79824b43bd29b8`,
+  and the Stage 1 power-guide rule at `7eef18bc`. ChromaLift derives its
+  parity marginals from the raw incidence groups and the complete opposite
+  CSS support. [Historical guide rules and conditional derivation](decisions/0007-conditional-priors.md).
 - **AKTKN/PyMatching** at `ed05dab890fd498fb3461dbde037edac9b130efa` is
   the Apache-2.0 research fork checkout. ChromaLift adapts the Stage 1
   seed and weight law from `40ef9296f1d73aa4d629460bdc80bcf57bb1f7b5`

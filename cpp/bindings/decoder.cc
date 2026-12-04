@@ -9,6 +9,8 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
+#include "correlation/conditional_prior.h"
+#include "correlation/conditional_search.h"
 #include "decoder/decoder.h"
 
 namespace py = pybind11;
@@ -152,6 +154,49 @@ std::vector<double> perturbation_weights(const std::vector<double>& probabilitie
     return weights;
 }
 
+Basis conditional_basis(const std::string& label) {
+    if (label == "X") {
+        return Basis::X;
+    }
+    if (label == "Z") {
+        return Basis::Z;
+    }
+    throw py::value_error("conditioned_basis must be X or Z");
+}
+
+py::dict context_record(const ConditionalContext& context) {
+    py::list priors;
+    for (const auto& prior : context.target_priors) {
+        priors.append(py::dict("probability"_a=prior.probability(), "minority"_a=prior.minority,
+                              "inverted"_a=prior.inverted, "log_odds"_a=prior.log_odds()));
+    }
+    const bool from_x = context.conditioned_basis == Basis::X;
+    return py::dict("model_hash"_a=context.model_hash, "conditioned_basis"_a=(from_x ? "X" : "Z"),
+                    "target_basis"_a=(from_x ? "Z" : "X"), "conditioning_support"_a=context.conditioning_support,
+                    "feasible"_a=context.feasible, "target_priors"_a=priors,
+                    "weight_scheme"_a="opposite-parity/v1");
+}
+
+py::dict conditional_record(const ConditionalCandidates& result) {
+    py::list beam;
+    for (const auto& candidate : result.beam) {
+        auto record = relift_candidate(candidate);
+        record["rescored"] = candidate.rescored;
+        if (candidate.rescored) {
+            record["lift_weight"] = py::none();
+        }
+        beam.append(std::move(record));
+    }
+    py::list attempts;
+    for (const auto& attempt : result.attempts) {
+        attempts.append(candidate_record(attempt));
+    }
+    return py::dict("context"_a=context_record(result.context), "beam"_a=beam, "attempts"_a=attempts,
+                    "stage1_calls"_a=result.stage1_calls, "stage2_calls"_a=result.stage2_calls,
+                    "relift_iterations"_a=result.relift_iterations, "relift_calls"_a=result.relift.calls,
+                    "relift_cache_hits"_a=result.relift.cache_hits, "relift_incompatible"_a=result.relift.incompatible);
+}
+
 }  // namespace
 
 void bind_decoder(py::module_& module) {
@@ -178,6 +223,39 @@ void bind_decoder(py::module_& module) {
         }, "samples"_a, "shot_ids"_a);
     module.def("_stage1_weights", &perturbation_weights, "probabilities"_a, "alpha"_a, "seed"_a,
                "shot_id"_a, "stream_id"_a, "member"_a);
+
+    py::class_<ConditionalContext>(module, "_ConditionalContext")
+        .def_readonly("feasible", &ConditionalContext::feasible)
+        .def("debug_dict", &context_record);
+    py::class_<ConditionalPriorEngine>(module, "_ConditionalPriorEngine")
+        .def(py::init([](const CompiledModel& model) {
+            py::gil_scoped_release release;
+            return std::make_unique<ConditionalPriorEngine>(model);
+        }), "model"_a)
+        .def("condition", [](const ConditionalPriorEngine& engine, const std::string& basis,
+                              const std::vector<std::size_t>& support) {
+            const auto label = conditional_basis(basis);
+            py::gil_scoped_release release;
+            return engine.condition(label, support);
+        }, "conditioned_basis"_a, "conditioning_support"_a);
+    module.def("_conditional_candidates", [](
+        const CompiledModel& model, const ConditionalContext& context,
+        const std::vector<std::uint8_t>& syndrome, std::vector<std::vector<std::size_t>> seed_supports,
+        std::size_t beam_width, std::size_t relift_depth, bool early_stopping) {
+        std::vector<Candidate> seeds;
+        seeds.reserve(seed_supports.size());
+        for (auto& support : seed_supports) {
+            seeds.push_back({std::move(support), {}, 0.0, 0, 0});
+        }
+        auto result = [&] {
+            py::gil_scoped_release release;
+            return generate_conditional(model, context, syndrome, seeds,
+                                        ReliftPolicy{beam_width, relift_depth, early_stopping}, true);
+        }();
+        return conditional_record(result);
+    }, "model"_a, "context"_a, "target_syndrome"_a,
+       "seed_supports"_a=std::vector<std::vector<std::size_t>>{}, "beam_width"_a=32,
+       "relift_depth"_a=0, "early_stopping"_a=true);
 }
 
 }  // namespace chromalift

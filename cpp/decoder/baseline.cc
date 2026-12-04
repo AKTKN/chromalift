@@ -14,18 +14,50 @@
 namespace chromalift {
 namespace {
 
-PriorMatcher make_lift_matcher(const SectorProjection& sector, const ColorDecomposition& color) {
+std::vector<ParityPrior> copy_conditional_priors(const SectorProjection& sector,
+                                                 std::span<const ParityPrior> conditional_priors) {
+    if (conditional_priors.empty()) {
+        return {};
+    }
+    if (conditional_priors.size() != sector.variables.size()) {
+        throw std::invalid_argument("Expected one conditional prior per CSS source");
+    }
+    return {conditional_priors.begin(), conditional_priors.end()};
+}
+
+const ParityPrior& source_prior(const SectorProjection& sector, const std::vector<ParityPrior>& conditional_priors,
+                                std::size_t source) {
+    return conditional_priors.empty() ? sector.variables.at(source).prior : conditional_priors.at(source);
+}
+
+std::vector<ParityPrior> reweight_restriction(const ColorDecomposition& color,
+                                              const std::vector<ParityPrior>& conditional_priors) {
+    if (conditional_priors.empty()) {
+        return {};
+    }
+    std::vector<ParityPrior> priors(color.stage1_sources.size());
+    for (std::size_t edge = 0; edge < priors.size(); ++edge) {
+        for (const auto source : color.stage1_sources[edge]) {
+            priors[edge].add(conditional_priors.at(source));
+        }
+    }
+    return priors;
+}
+
+PriorMatcher make_lift_matcher(const SectorProjection& sector, const ColorDecomposition& color,
+                               const std::vector<ParityPrior>& conditional_priors) {
     std::vector<ParityPrior> priors;
     priors.reserve(color.stage2_to_source.size());
     for (const auto source : color.stage2_to_source) {
-        priors.push_back(sector.variables.at(source).prior);
+        priors.push_back(source_prior(sector, conditional_priors, source));
     }
     return PriorMatcher(color.stage2_topology, priors);
 }
 
-bool excludes_fixed_source(const SectorProjection& sector, const ColorDecomposition& color) {
+bool excludes_fixed_source(const SectorProjection& sector, const ColorDecomposition& color,
+                           const std::vector<ParityPrior>& conditional_priors) {
     for (std::size_t source = 0; source < sector.variables.size(); ++source) {
-        const auto& prior = sector.variables[source].prior;
+        const auto& prior = source_prior(sector, conditional_priors, source);
         if (prior.minority == 0 && prior.inverted && color.source_to_stage2.at(source) == kNoIndex) {
             return true;
         }
@@ -34,9 +66,12 @@ bool excludes_fixed_source(const SectorProjection& sector, const ColorDecomposit
 }
 
 struct ColorWorkspace {
-    ColorWorkspace(const SectorProjection& sector, const ColorDecomposition& color)
-        : model(color), restriction(color.stage1_topology, color.stage1_priors),
-          lift(make_lift_matcher(sector, color)), excludes_fixed(excludes_fixed_source(sector, color)) {
+    ColorWorkspace(const SectorProjection& sector, const ColorDecomposition& color,
+                   const std::vector<ParityPrior>& conditional_priors)
+        : model(color), conditional_stage1_priors(reweight_restriction(color, conditional_priors)),
+          restriction(color.stage1_topology, restriction_priors()),
+          lift(make_lift_matcher(sector, color, conditional_priors)),
+          excludes_fixed(excludes_fixed_source(sector, color, conditional_priors)) {
         const auto detector_count = sector.detector_ids.size();
         const auto valid_detector = [detector_count](std::size_t row) { return row < detector_count; };
         if (color.stage1_topology->num_nodes() != color.restriction_detector_ids.size() ||
@@ -47,7 +82,12 @@ struct ColorWorkspace {
         }
     }
 
+    std::span<const ParityPrior> restriction_priors() const {
+        return conditional_stage1_priors.empty() ? model.stage1_priors : conditional_stage1_priors;
+    }
+
     const ColorDecomposition& model;
+    const std::vector<ParityPrior> conditional_stage1_priors;
     PriorMatcher restriction;
     PriorMatcher lift;
     bool excludes_fixed;
@@ -78,22 +118,24 @@ bool better_candidate(const Candidate& first, const Candidate& second) {
 
 struct SectorDecoder::Impl {
     Impl(const SectorProjection& sector, const std::array<ColorDecomposition, 3>& colors,
-         PerturbationConfig perturbation)
+         PerturbationConfig perturbation, std::span<const ParityPrior> conditional_priors)
         : sector_(sector), perturbation_(perturbation), effective_members_(perturbation.effective_members()),
-          colors_{ColorWorkspace(sector, colors[0]), ColorWorkspace(sector, colors[1]),
-                  ColorWorkspace(sector, colors[2])},
+          conditional_priors_(copy_conditional_priors(sector, conditional_priors)),
+          colors_{ColorWorkspace(sector, colors[0], conditional_priors_),
+                  ColorWorkspace(sector, colors[1], conditional_priors_),
+                  ColorWorkspace(sector, colors[2], conditional_priors_)},
           restriction_residual_(sector.detector_ids.size()) {
         for (std::size_t color = 0; color < colors_.size(); ++color) {
             if (colors_[color].model.color != color) {
                 throw std::invalid_argument("Expected color decompositions in red, green, blue order");
             }
             if (effective_members_ > 1) {
-                validate_stage1_perturbation(colors_[color].model.stage1_priors, perturbation_.alpha);
+                validate_stage1_perturbation(colors_[color].restriction_priors(), perturbation_.alpha);
             }
         }
         css_weights_.reserve(sector.variables.size());
         for (std::size_t source = 0; source < sector.variables.size(); ++source) {
-            const auto weight = sector.variables[source].prior.log_odds();
+            const auto weight = source_prior(sector, conditional_priors_, source).log_odds();
             if (weight == -std::numeric_limits<double>::infinity()) {
                 fixed_ones_.push_back(source);
                 css_weights_.push_back(0.0);
@@ -103,15 +145,19 @@ struct SectorDecoder::Impl {
         }
     }
 
-    ColorWorkspace& validate_input(std::size_t color, std::span<const std::uint8_t> syndrome) {
-        if (color >= colors_.size()) {
-            throw std::invalid_argument("Color must be red, green or blue (0..2)");
-        }
+    void validate_syndrome(std::span<const std::uint8_t> syndrome) const {
         if (syndrome.size() != sector_.detector_ids.size() || std::ranges::any_of(syndrome, [](auto bit) {
                 return bit > 1;
             })) {
             throw std::invalid_argument("Expected a binary syndrome in sector detector order");
         }
+    }
+
+    ColorWorkspace& validate_input(std::size_t color, std::span<const std::uint8_t> syndrome) {
+        if (color >= colors_.size()) {
+            throw std::invalid_argument("Color must be red, green or blue (0..2)");
+        }
+        validate_syndrome(syndrome);
         return colors_[color];
     }
 
@@ -125,6 +171,34 @@ struct SectorDecoder::Impl {
         }
     }
 
+    const char* score_support(Candidate& candidate, std::span<const std::uint8_t> syndrome) {
+        for (const auto source : fixed_ones_) {
+            if (!std::ranges::binary_search(candidate.support, source)) {
+                return "Stage 2 omitted a fixed CSS source";
+            }
+        }
+
+        verification_residual_.assign(syndrome.begin(), syndrome.end());
+        for (const auto source : candidate.support) {
+            const auto& variable = sector_.variables.at(source);
+            const double weight = css_weights_.at(source);
+            if (weight == std::numeric_limits<double>::infinity()) {
+                return "Stage 2 selected an impossible CSS source";
+            }
+            candidate.css_score += weight;
+            for (const auto detector : variable.detectors) {
+                verification_residual_.at(detector) ^= 1;
+            }
+            candidate.observables.insert(candidate.observables.end(),
+                                         variable.observables.begin(), variable.observables.end());
+        }
+        if (std::ranges::any_of(verification_residual_, [](auto bit) { return bit != 0; })) {
+            return "Stage 2 correction does not reproduce the full sector syndrome";
+        }
+        sort_xor(candidate.observables);
+        return nullptr;
+    }
+
     Candidate reconstruct(const ColorDecomposition& color, std::span<const std::uint8_t> syndrome,
                           const MatchingResult& match) {
         Candidate candidate{{}, {}, 0.0, color.color, match.quantized_weight};
@@ -136,30 +210,23 @@ struct SectorDecoder::Impl {
         if (std::ranges::adjacent_find(candidate.support) != candidate.support.end()) {
             throw std::logic_error("Stage 2 produced repeated CSS sources");
         }
-        for (const auto source : fixed_ones_) {
-            if (!std::ranges::binary_search(candidate.support, source)) {
-                throw std::logic_error("Stage 2 omitted a fixed CSS source");
-            }
+        if (const auto* error = score_support(candidate, syndrome)) {
+            throw std::logic_error(error);
         }
+        return candidate;
+    }
 
-        verification_residual_.assign(syndrome.begin(), syndrome.end());
-        for (const auto source : candidate.support) {
-            const auto& variable = sector_.variables.at(source);
-            const double weight = css_weights_.at(source);
-            if (weight == std::numeric_limits<double>::infinity()) {
-                throw std::logic_error("Stage 2 selected an impossible CSS source");
-            }
-            candidate.css_score += weight;
-            for (const auto detector : variable.detectors) {
-                verification_residual_.at(detector) ^= 1;
-            }
-            candidate.observables.insert(candidate.observables.end(),
-                                         variable.observables.begin(), variable.observables.end());
+    std::optional<Candidate> rescore(const Candidate& seed, std::span<const std::uint8_t> syndrome) {
+        validate_syndrome(syndrome);
+        const auto& support = seed.support;
+        if ((!support.empty() && support.back() >= sector_.variables.size()) ||
+            std::ranges::adjacent_find(support, std::greater_equal<>()) != support.end()) {
+            throw std::invalid_argument("Expected sorted unique CSS source IDs in range for rescoring");
         }
-        if (std::ranges::any_of(verification_residual_, [](auto bit) { return bit != 0; })) {
-            throw std::logic_error("Stage 2 correction does not reproduce the full sector syndrome");
+        Candidate candidate{support, {}, 0.0, seed.color, 0, seed.member, seed.relift_depth, true};
+        if (score_support(candidate, syndrome)) {
+            return std::nullopt;
         }
-        sort_xor(candidate.observables);
         return candidate;
     }
 
@@ -223,7 +290,7 @@ struct SectorDecoder::Impl {
         const auto stream = 3 * static_cast<std::uint64_t>(sector_.basis) + color;
         auto generator = stage1_generator(perturbation_.seed, shot_id, stream);
         for (std::size_t member = 1; member < effective_members_; ++member) {
-            sample_stage1_weights(work.model.stage1_priors, perturbation_.alpha, generator, active_weights_);
+            sample_stage1_weights(work.restriction_priors(), perturbation_.alpha, generator, active_weights_);
             work.restriction.set_active_weights(active_weights_);
             attempts.push_back(generate_member(work, syndrome, member));
         }
@@ -273,6 +340,7 @@ struct SectorDecoder::Impl {
     const SectorProjection& sector_;
     PerturbationConfig perturbation_;
     std::size_t effective_members_;
+    const std::vector<ParityPrior> conditional_priors_;
     std::array<ColorWorkspace, 3> colors_;
     std::vector<double> css_weights_;
     std::vector<std::size_t> fixed_ones_;
@@ -284,8 +352,8 @@ struct SectorDecoder::Impl {
 };
 
 SectorDecoder::SectorDecoder(const SectorProjection& sector, const std::array<ColorDecomposition, 3>& colors,
-                             PerturbationConfig perturbation)
-    : impl_(std::make_unique<Impl>(sector, colors, perturbation)) {}
+                             PerturbationConfig perturbation, std::span<const ParityPrior> conditional_priors)
+    : impl_(std::make_unique<Impl>(sector, colors, perturbation, conditional_priors)) {}
 
 SectorDecoder::~SectorDecoder() = default;
 
@@ -302,6 +370,10 @@ std::vector<ColorAttempt> SectorDecoder::generate_ensemble(std::size_t color,
 std::optional<Candidate> SectorDecoder::lift(std::size_t color, std::span<const std::uint8_t> syndrome,
                                              std::span<const std::size_t> restriction_edges) {
     return impl_->lift(color, syndrome, restriction_edges);
+}
+
+std::optional<Candidate> SectorDecoder::rescore(const Candidate& seed, std::span<const std::uint8_t> syndrome) {
+    return impl_->rescore(seed, syndrome);
 }
 
 std::pair<std::size_t, std::size_t> SectorDecoder::workspace_builds() const {

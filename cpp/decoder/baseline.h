@@ -25,6 +25,7 @@ struct Candidate {
     std::int64_t lift_weight;
     std::size_t member = 0;
     std::size_t relift_depth = 0;
+    bool rescored = false;
 };
 
 struct ColorAttempt {
@@ -43,7 +44,8 @@ bool better_candidate(const Candidate& first, const Candidate& second);
 class SectorDecoder final {
 public:
     SectorDecoder(const SectorProjection& sector, const std::array<ColorDecomposition, 3>& colors,
-                  PerturbationConfig perturbation = {});
+                  PerturbationConfig perturbation = {},
+                  std::span<const ParityPrior> conditional_priors = {});
     ~SectorDecoder();
 
     SectorDecoder(const SectorDecoder&) = delete;
@@ -55,6 +57,7 @@ public:
                                                std::uint64_t shot_id);
     std::optional<Candidate> lift(std::size_t color, std::span<const std::uint8_t> syndrome,
                                   std::span<const std::size_t> restriction_edges);
+    std::optional<Candidate> rescore(const Candidate& seed, std::span<const std::uint8_t> syndrome);
     std::pair<std::size_t, std::size_t> workspace_builds() const;
 
 private:

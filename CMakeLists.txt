@@ -9,6 +9,8 @@ file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/third_party/pymatching/patches/wide-rad
     CHROMALIFT_PYMATCHING_PATCH_SHA256)
 set(SPARSE_BLOSSOM third_party/pymatching/src/pymatching/sparse_blossom)
 add_library(chromalift_native STATIC
+    cpp/correlation/conditional_prior.cc
+    cpp/correlation/conditional_search.cc
     cpp/decoder/decoder.cc
     cpp/decoder/baseline.cc
     cpp/dem/color.cc
@@ -79,6 +81,9 @@ if(CHROMALIFT_BUILD_TESTS)
     add_executable(test_relift tests/cpp/test_relift.cc)
     target_link_libraries(test_relift PRIVATE chromalift_native)
     add_test(NAME relift_oracle COMMAND test_relift)
-    set_tests_properties(matching_oracle dem_model_oracle baseline_oracle perturbation_oracle relift_oracle
+    add_executable(test_conditional tests/cpp/test_conditional.cc)
+    target_link_libraries(test_conditional PRIVATE chromalift_native)
+    add_test(NAME conditional_oracle COMMAND test_conditional)
+    set_tests_properties(matching_oracle dem_model_oracle baseline_oracle perturbation_oracle relift_oracle conditional_oracle
         PROPERTIES TIMEOUT 30)
 endif()
