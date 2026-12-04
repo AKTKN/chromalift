@@ -72,8 +72,8 @@ void sort_xor(std::vector<std::size_t>& indices) {
 }  // namespace
 
 bool better_candidate(const Candidate& first, const Candidate& second) {
-    return std::tie(first.css_score, first.support, first.color, first.member) <
-           std::tie(second.css_score, second.support, second.color, second.member);
+    return std::tie(first.css_score, first.support, first.color, first.member, first.relift_depth) <
+           std::tie(second.css_score, second.support, second.color, second.member, second.relift_depth);
 }
 
 struct SectorDecoder::Impl {

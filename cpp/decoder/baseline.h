@@ -24,6 +24,7 @@ struct Candidate {
     std::size_t color;
     std::int64_t lift_weight;
     std::size_t member = 0;
+    std::size_t relift_depth = 0;
 };
 
 struct ColorAttempt {

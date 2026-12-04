@@ -57,6 +57,12 @@ build and benchmark. [Third-party notices](../THIRD_PARTY_NOTICES.md), [Phase 00
   which groups each sector's support and retains global source IDs. It
   provides reference behavior for raw-to-CSS mapping. Its optional BP
   negative-log transform belongs to that research workflow. [Pinned projection source](https://github.com/AKTKN/color-code-stim/blob/7eef18bcef15aeb8e766a5a7c6a462fddfae2bf7/src/color_code_stim/dem_utils/global_dem.py).
+- **Historical adaptive relift** in the same MIT-licensed fork was
+  introduced at `0b24677a1e1293e9f7a0fcc3c7203faf515f3e05`. It supplies
+  the GF(2) projection, Stage 2 source alignment and shot-local cache
+  reference for relifting from the original three baseline supports.
+  ChromaLift uses those identities with iterative native beam expansion.
+  [Pinned relift source](https://github.com/AKTKN/color-code-stim/blob/7eef18bcef15aeb8e766a5a7c6a462fddfae2bf7/src/color_code_stim/decoders/cross_color_relifting.py), [Stage 2 alignment source](https://github.com/AKTKN/color-code-stim/blob/7eef18bcef15aeb8e766a5a7c6a462fddfae2bf7/src/color_code_stim/decoders/color_correlated_decoding.py#L107-L173), [license](https://github.com/AKTKN/color-code-stim/blob/7eef18bcef15aeb8e766a5a7c6a462fddfae2bf7/LICENSE), [cross-color relift decision](decisions/0006-cross-color-relift.md).
 - **AKTKN/PyMatching** at `ed05dab890fd498fb3461dbde037edac9b130efa` is
   the Apache-2.0 research fork checkout. ChromaLift adapts the Stage 1
   seed and weight law from `40ef9296f1d73aa4d629460bdc80bcf57bb1f7b5`

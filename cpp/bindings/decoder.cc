@@ -31,12 +31,21 @@ py::dict candidate_record(const ColorAttempt& attempt) {
     return record;
 }
 
-py::list trace_records(const std::vector<ShotTrace>& traces) {
+py::dict relift_candidate(const Candidate& candidate) {
+    return py::dict("support"_a=candidate.support, "observables"_a=candidate.observables,
+                    "css_score"_a=candidate.css_score, "color"_a=candidate.color,
+                    "member"_a=candidate.member, "relift_depth"_a=candidate.relift_depth,
+                    "lift_weight"_a=candidate.lift_weight);
+}
+
+py::list trace_records(const std::vector<ShotTrace>& traces, bool includes_relift) {
     py::list records;
     for (const auto& shot : traces) {
         py::dict sectors;
         std::size_t stage1_calls = 0;
         std::size_t stage2_calls = 0;
+        std::size_t relift_iterations = 0;
+        ReliftStats relift;
         for (std::size_t index = 0; index < shot.sectors.size(); ++index) {
             const auto& sector = shot.sectors[index];
             py::list candidates;
@@ -50,10 +59,33 @@ py::list trace_records(const std::vector<ShotTrace>& traces) {
             if (sector.selected_member != kNoIndex) {
                 sector_record["selected_member"] = sector.selected_member;
             }
+            if (!sector.search.beam.empty()) {
+                py::list beam;
+                for (const auto& candidate : sector.search.beam) {
+                    beam.append(relift_candidate(candidate));
+                }
+                sector_record["beam"] = std::move(beam);
+                sector_record["beam_minimum_history"] = sector.search.minimum_history;
+                sector_record["relift_iterations"] = sector.search.iterations;
+                sector_record["relift_calls"] = sector.relift.calls;
+                sector_record["relift_cache_hits"] = sector.relift.cache_hits;
+                sector_record["relift_incompatible"] = sector.relift.incompatible;
+                relift_iterations += sector.search.iterations;
+                relift.calls += sector.relift.calls;
+                relift.cache_hits += sector.relift.cache_hits;
+                relift.incompatible += sector.relift.incompatible;
+            }
             sectors[index == 0 ? "X" : "Z"] = std::move(sector_record);
         }
-        records.append(py::dict("sectors"_a=sectors, "css_score"_a=shot.css_score,
-                                "stage1_calls"_a=stage1_calls, "stage2_calls"_a=stage2_calls));
+        py::dict record("sectors"_a=sectors, "css_score"_a=shot.css_score,
+                        "stage1_calls"_a=stage1_calls, "stage2_calls"_a=stage2_calls + relift.calls);
+        if (includes_relift) {
+            record["relift_iterations"] = relift_iterations;
+            record["relift_calls"] = relift.calls;
+            record["relift_cache_hits"] = relift.cache_hits;
+            record["relift_incompatible"] = relift.incompatible;
+        }
+        records.append(std::move(record));
     }
     return records;
 }
@@ -124,19 +156,25 @@ std::vector<double> perturbation_weights(const std::vector<double>& probabilitie
 
 void bind_decoder(py::module_& module) {
     py::class_<Decoder>(module, "_Decoder")
-        .def(py::init([](std::shared_ptr<CompiledModel> model, std::size_t members, double alpha, std::uint64_t seed) {
-            return std::make_unique<Decoder>(std::move(model), PerturbationConfig{members, alpha, seed});
-        }), "model"_a, "ensemble_size"_a, "perturbation_alpha"_a, "perturbation_seed"_a)
+        .def(py::init([](std::shared_ptr<CompiledModel> model, std::size_t members, double alpha, std::uint64_t seed,
+                         std::size_t beam_width, std::size_t relift_depth, bool early_stopping) {
+            return std::make_unique<Decoder>(std::move(model), PerturbationConfig{members, alpha, seed},
+                                             ReliftPolicy{beam_width, relift_depth, early_stopping});
+        }), "model"_a, "ensemble_size"_a, "perturbation_alpha"_a, "perturbation_seed"_a,
+            "beam_width"_a, "relift_depth"_a, "early_stopping"_a)
         .def_property_readonly("ensemble_size", [](const Decoder& decoder) { return decoder.perturbation().ensemble_size; })
         .def_property_readonly("perturbation_alpha", [](const Decoder& decoder) { return decoder.perturbation().alpha; })
         .def_property_readonly("perturbation_seed", [](const Decoder& decoder) { return decoder.perturbation().seed; })
+        .def_property_readonly("beam_width", [](const Decoder& decoder) { return decoder.relift().beam_width; })
+        .def_property_readonly("relift_depth", [](const Decoder& decoder) { return decoder.relift().relift_depth; })
+        .def_property_readonly("early_stopping", [](const Decoder& decoder) { return decoder.relift().early_stopping; })
         .def("workspace_builds", &Decoder::workspace_builds)
         .def("decode_batch", [](Decoder& decoder, const py::array& samples, const py::array& shot_ids) {
             return decode(decoder, samples, shot_ids, false).first;
         }, "samples"_a, "shot_ids"_a)
         .def("decode_batch_details", [](Decoder& decoder, const py::array& samples, const py::array& shot_ids) {
             auto [predictions, outcome] = decode(decoder, samples, shot_ids, true);
-            return py::make_tuple(std::move(predictions), trace_records(outcome.traces));
+            return py::make_tuple(std::move(predictions), trace_records(outcome.traces, decoder.relift().relift_depth > 0));
         }, "samples"_a, "shot_ids"_a);
     module.def("_stage1_weights", &perturbation_weights, "probabilities"_a, "alpha"_a, "seed"_a,
                "shot_id"_a, "stream_id"_a, "member"_a);

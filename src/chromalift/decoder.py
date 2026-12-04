@@ -28,6 +28,9 @@ class Decoder:
         ensemble_size: int = 1,
         perturbation_alpha: float = 1.0,
         perturbation_seed: int = 0,
+        beam_width: int = 32,
+        relift_depth: int = 0,
+        early_stopping: bool = True,
     ):
         ensemble_size = _checked_integer(
             ensemble_size, name="ensemble_size", low=1, high=np.iinfo(np.intp).max
@@ -39,8 +42,15 @@ class Decoder:
             raise TypeError("perturbation_alpha must be a real number")
         if not 0 <= perturbation_alpha <= 1 or not math.isfinite(perturbation_alpha):
             raise ValueError("perturbation_alpha must be finite and in [0, 1]")
+        beam_width = _checked_integer(beam_width, name="beam_width", low=1, high=np.iinfo(np.intp).max)
+        relift_depth = _checked_integer(relift_depth, name="relift_depth", low=0, high=np.iinfo(np.intp).max)
+        if type(early_stopping) is not bool:
+            raise TypeError("early_stopping must be a boolean")
         self._model = model
-        self._decoder = _Decoder(model, ensemble_size, float(perturbation_alpha), perturbation_seed)
+        self._decoder = _Decoder(
+            model, ensemble_size, float(perturbation_alpha), perturbation_seed,
+            beam_width, relift_depth, early_stopping,
+        )
 
     @classmethod
     def from_dem(
@@ -53,6 +63,9 @@ class Decoder:
         ensemble_size: int = 1,
         perturbation_alpha: float = 1.0,
         perturbation_seed: int = 0,
+        beam_width: int = 32,
+        relift_depth: int = 0,
+        early_stopping: bool = True,
     ) -> "Decoder":
         """Compile a raw DEM with Chromobius coordinates and explicit observable bases."""
         if final_score != "css_base":
@@ -62,6 +75,9 @@ class Decoder:
             ensemble_size,
             perturbation_alpha,
             perturbation_seed,
+            beam_width,
+            relift_depth,
+            early_stopping,
         )
 
     @property
@@ -95,6 +111,18 @@ class Decoder:
     @property
     def rng_scheme(self) -> str:
         return "chromalift-stage1/1"
+
+    @property
+    def beam_width(self) -> int:
+        return self._decoder.beam_width
+
+    @property
+    def relift_depth(self) -> int:
+        return self._decoder.relift_depth
+
+    @property
+    def early_stopping(self) -> bool:
+        return self._decoder.early_stopping
 
     def _prepare_samples(self, detectors, shot_ids):
         samples = np.asarray(detectors)
