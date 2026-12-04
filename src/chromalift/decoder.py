@@ -19,6 +19,63 @@ def _checked_integer(value, *, name: str, low: int, high: int) -> int:
     return int(value)
 
 
+def _resolve_decoder_options(
+    *,
+    ensemble_size: int = 12,
+    perturbation_alpha: float = 1.0,
+    perturbation_seed: int = 0,
+    beam_width: int = 32,
+    relift_depth: int = 2,
+    early_stopping: bool = True,
+    final_score: str = "global_fault_mwe",
+    correlation_rounds: int | None = None,
+    correlation_beam_width: int = 4,
+    conditional_relift_depth: int = 2,
+) -> dict:
+    limit = np.iinfo(np.intp).max
+    ensemble_size = _checked_integer(ensemble_size, name="ensemble_size", low=1, high=limit)
+    perturbation_seed = _checked_integer(
+        perturbation_seed, name="perturbation_seed", low=0, high=(1 << 64) - 1
+    )
+    if isinstance(perturbation_alpha, (bool, np.bool_)) or not isinstance(perturbation_alpha, Real):
+        raise TypeError("perturbation_alpha must be a real number")
+    if not 0 <= perturbation_alpha <= 1 or not math.isfinite(perturbation_alpha):
+        raise ValueError("perturbation_alpha must be finite and in [0, 1]")
+    beam_width = _checked_integer(beam_width, name="beam_width", low=1, high=limit)
+    relift_depth = _checked_integer(relift_depth, name="relift_depth", low=0, high=limit)
+    if not isinstance(final_score, str):
+        raise TypeError("final_score must be a string")
+    if final_score not in ("global_fault_mwe", "css_base"):
+        raise ValueError("final_score must be global_fault_mwe or css_base")
+    if correlation_rounds is None:
+        correlation_rounds = int(final_score == "global_fault_mwe")
+    correlation_rounds = _checked_integer(
+        correlation_rounds, name="correlation_rounds", low=0, high=limit
+    )
+    correlation_beam_width = _checked_integer(
+        correlation_beam_width, name="correlation_beam_width", low=1, high=limit
+    )
+    conditional_relift_depth = _checked_integer(
+        conditional_relift_depth, name="conditional_relift_depth", low=0, high=limit
+    )
+    if final_score == "css_base" and correlation_rounds:
+        raise ValueError("css_base requires correlation_rounds=0")
+    if type(early_stopping) is not bool:
+        raise TypeError("early_stopping must be a boolean")
+    return {
+        "ensemble_size": ensemble_size,
+        "perturbation_alpha": float(perturbation_alpha),
+        "perturbation_seed": perturbation_seed,
+        "beam_width": beam_width,
+        "relift_depth": relift_depth,
+        "early_stopping": early_stopping,
+        "final_score": final_score,
+        "correlation_rounds": correlation_rounds,
+        "correlation_beam_width": correlation_beam_width,
+        "conditional_relift_depth": conditional_relift_depth,
+    }
+
+
 class Decoder:
     """Bounded native color-code search with original raw-fault selection."""
 
@@ -37,43 +94,20 @@ class Decoder:
         correlation_beam_width: int = 4,
         conditional_relift_depth: int = 2,
     ):
-        ensemble_size = _checked_integer(
-            ensemble_size, name="ensemble_size", low=1, high=np.iinfo(np.intp).max
+        options = _resolve_decoder_options(
+            ensemble_size=ensemble_size,
+            perturbation_alpha=perturbation_alpha,
+            perturbation_seed=perturbation_seed,
+            beam_width=beam_width,
+            relift_depth=relift_depth,
+            early_stopping=early_stopping,
+            final_score=final_score,
+            correlation_rounds=correlation_rounds,
+            correlation_beam_width=correlation_beam_width,
+            conditional_relift_depth=conditional_relift_depth,
         )
-        perturbation_seed = _checked_integer(
-            perturbation_seed, name="perturbation_seed", low=0, high=(1 << 64) - 1
-        )
-        if isinstance(perturbation_alpha, (bool, np.bool_)) or not isinstance(perturbation_alpha, Real):
-            raise TypeError("perturbation_alpha must be a real number")
-        if not 0 <= perturbation_alpha <= 1 or not math.isfinite(perturbation_alpha):
-            raise ValueError("perturbation_alpha must be finite and in [0, 1]")
-        beam_width = _checked_integer(beam_width, name="beam_width", low=1, high=np.iinfo(np.intp).max)
-        relift_depth = _checked_integer(relift_depth, name="relift_depth", low=0, high=np.iinfo(np.intp).max)
-        if not isinstance(final_score, str):
-            raise TypeError("final_score must be a string")
-        if final_score not in ("global_fault_mwe", "css_base"):
-            raise ValueError("final_score must be global_fault_mwe or css_base")
-        if correlation_rounds is None:
-            correlation_rounds = int(final_score == "global_fault_mwe")
-        correlation_rounds = _checked_integer(
-            correlation_rounds, name="correlation_rounds", low=0, high=np.iinfo(np.intp).max
-        )
-        correlation_beam_width = _checked_integer(
-            correlation_beam_width, name="correlation_beam_width", low=1, high=np.iinfo(np.intp).max
-        )
-        conditional_relift_depth = _checked_integer(
-            conditional_relift_depth, name="conditional_relift_depth", low=0, high=np.iinfo(np.intp).max
-        )
-        if final_score == "css_base" and correlation_rounds:
-            raise ValueError("css_base requires correlation_rounds=0")
-        if type(early_stopping) is not bool:
-            raise TypeError("early_stopping must be a boolean")
         self._model = model
-        self._decoder = _Decoder(
-            model, ensemble_size, float(perturbation_alpha), perturbation_seed,
-            beam_width, relift_depth, early_stopping, final_score, correlation_rounds,
-            correlation_beam_width, conditional_relift_depth,
-        )
+        self._decoder = _Decoder(model, **options)
 
     @classmethod
     def from_dem(
@@ -196,6 +230,9 @@ class Decoder:
 
     def _decode_batch_details(self, detectors, *, shot_ids=None):
         return self._decoder.decode_batch_details(*self._prepare_samples(detectors, shot_ids))
+
+    def _decode_batch_metrics(self, detectors, *, shot_ids):
+        return self._decoder.decode_batch_metrics(*self._prepare_samples(detectors, shot_ids))
 
     def _workspace_builds(self) -> tuple[int, int]:
         return self._decoder.workspace_builds()

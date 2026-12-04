@@ -125,6 +125,7 @@ JointSearchResult search_joint(const CompiledModel& model, JointScorer& scorer, 
                                                   seeds, conditional_policy);
             stats.conditional_stage1_calls += generated.stage1_calls;
             stats.conditional_stage2_calls += generated.stage2_calls;
+            stats.conditional_relift_iterations += generated.relift_iterations;
             stats.conditional_relift_calls += generated.relift.calls;
             stats.conditional_relift_cache_hits += generated.relift.cache_hits;
 

@@ -99,6 +99,7 @@ py::dict joint_record(const JointSearchResult& joint, double scale) {
                     "infeasible_contexts"_a=stats.infeasible_contexts,
                     "conditional_stage1_calls"_a=stats.conditional_stage1_calls,
                     "conditional_stage2_calls"_a=stats.conditional_stage2_calls,
+                    "conditional_relift_iterations"_a=stats.conditional_relift_iterations,
                     "conditional_relift_calls"_a=stats.conditional_relift_calls,
                     "conditional_relift_cache_hits"_a=stats.conditional_relift_cache_hits,
                     "early_stopped"_a=stats.early_stopped);
@@ -168,7 +169,7 @@ py::list trace_records(const std::vector<ShotTrace>& traces, const Decoder& deco
 }
 
 std::pair<py::array_t<bool>, DecodeResult> decode(Decoder& decoder, const py::array& samples,
-                                                const py::array& shot_ids, bool trace) {
+                                                const py::array& shot_ids, bool trace, bool metrics = false) {
     const auto detector_count = decoder.model().raw.detectors.size();
     if (samples.ndim() != 2 || static_cast<std::size_t>(samples.shape(1)) != detector_count ||
         !samples.dtype().is(py::dtype::of<std::uint8_t>()) || !(samples.flags() & py::array::c_style)) {
@@ -191,7 +192,7 @@ std::pair<py::array_t<bool>, DecodeResult> decode(Decoder& decoder, const py::ar
     DecodeResult result;
     {
         py::gil_scoped_release release;
-        result = decoder.decode_batch(owned, ids, trace);
+        result = decoder.decode_batch(owned, ids, trace, metrics);
     }
 
     const auto observable_count = static_cast<py::ssize_t>(decoder.model().raw.observable_bases.size());
@@ -200,6 +201,29 @@ std::pair<py::array_t<bool>, DecodeResult> decode(Decoder& decoder, const py::ar
         std::copy(result.predictions.begin(), result.predictions.end(), predictions.mutable_data());
     }
     return {std::move(predictions), std::move(result)};
+}
+
+template <typename Value>
+py::array_t<Value> metric_column(const std::vector<ShotMetrics>& metrics, Value ShotMetrics::* field) {
+    py::array_t<Value> column(static_cast<py::ssize_t>(metrics.size()));
+    auto* values = column.mutable_data();
+    for (std::size_t row = 0; row < metrics.size(); ++row) {
+        values[row] = metrics[row].*field;
+    }
+    return column;
+}
+
+py::dict metric_columns(const std::vector<ShotMetrics>& metrics) {
+    return py::dict(
+        "stage1_calls"_a=metric_column(metrics, &ShotMetrics::stage1_calls),
+        "stage2_calls"_a=metric_column(metrics, &ShotMetrics::stage2_calls),
+        "relift_iterations"_a=metric_column(metrics, &ShotMetrics::relift_iterations),
+        "relift_cache_hits"_a=metric_column(metrics, &ShotMetrics::relift_cache_hits),
+        "correlation_calls"_a=metric_column(metrics, &ShotMetrics::correlation_calls),
+        "joint_score_calls"_a=metric_column(metrics, &ShotMetrics::joint_score_calls),
+        "joint_score_cache_hits"_a=metric_column(metrics, &ShotMetrics::joint_score_cache_hits),
+        "infeasible_pairs"_a=metric_column(metrics, &ShotMetrics::infeasible_pairs),
+        "retained_joint_pairs"_a=metric_column(metrics, &ShotMetrics::retained_joint_pairs));
 }
 
 std::vector<double> perturbation_weights(const std::vector<double>& probabilities, double alpha,
@@ -306,6 +330,11 @@ void bind_decoder(py::module_& module) {
         .def("decode_batch_details", [](Decoder& decoder, const py::array& samples, const py::array& shot_ids) {
             auto [predictions, outcome] = decode(decoder, samples, shot_ids, true);
             return py::make_tuple(std::move(predictions), trace_records(outcome.traces, decoder));
+        }, "samples"_a, "shot_ids"_a)
+        .def("decode_batch_metrics", [](Decoder& decoder, const py::array& samples, const py::array& shot_ids) {
+            auto [predictions, outcome] = decode(decoder, samples, shot_ids, false, true);
+            return py::make_tuple(std::move(predictions), metric_column(outcome.metrics, &ShotMetrics::score),
+                                  metric_columns(outcome.metrics));
         }, "samples"_a, "shot_ids"_a);
     module.def("_stage1_weights", &perturbation_weights, "probabilities"_a, "alpha"_a, "seed"_a,
                "shot_id"_a, "stream_id"_a, "member"_a);

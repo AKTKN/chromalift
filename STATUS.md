@@ -1,6 +1,6 @@
 # Implementation status
 
-The conditional operators are published. The raw fault scorer and full default search pass independent enumeration, native matching and paired circuit smoke checks.
+The full native search is published. The simulator adapter passes standalone comparisons, offline paired campaign and resume checks, and local PBS dry-run generation.
 
 Status values: `NOT_STARTED`, `IN_PROGRESS`, `TEST_FAILED`, `TESTED_COMMIT_READY`, `COMMITTED_PUSH_PENDING`, `BLOCKED`, `VERIFIED_PUSHED` (use `VERIFIED_PUSHED` only after remote verification, which is recorded in the next durable receipt; see workflow).
 
@@ -13,8 +13,8 @@ Status values: `NOT_STARTED`, `IN_PROGRESS`, `TEST_FAILED`, `TESTED_COMMIT_READY
 | 04 | Native Stage 1 perturbation | VERIFIED_PUSHED | [Phase 04 evidence](docs/evidence/phase-04.md) |
 | 05 | Cross-color relift and beam search | VERIFIED_PUSHED | [Phase 05 evidence](docs/evidence/phase-05.md) |
 | 06 | Conditional prior and correlated candidates | VERIFIED_PUSHED | [Phase 06 evidence](docs/evidence/phase-06.md) |
-| 07 | Global fault scorer and full search policy | TESTED_COMMIT_READY | [Phase 07 evidence](docs/evidence/phase-07.md) |
-| 08 | Simulator adapter and paired integration | NOT_STARTED | - |
+| 07 | Global fault scorer and full search policy | VERIFIED_PUSHED | [Phase 07 evidence](docs/evidence/phase-07.md) |
+| 08 | Simulator adapter and paired integration | TESTED_COMMIT_READY | [Phase 08 evidence](docs/evidence/phase-08.md) |
 | 09 | Profiling, regression, release readiness | NOT_STARTED | - |
 
 ## Workspace / dependency inventory
@@ -43,6 +43,8 @@ Phase 04 was verified on public `main` at 19:03 JST on 2026-12-04. [Stage 1 pert
 Phase 05 was verified on public `main` at 19:09 JST on 2026-12-04. [Cross-color relift commit](https://github.com/AKTKN/chromalift/commit/d7db97a5410dfe12d9a786b6feabed05e5c7956d)
 
 Phase 06 was verified on public `main` at 19:16 JST on 2026-12-04. [Conditional prior commit](https://github.com/AKTKN/chromalift/commit/d5898f41d24ed8749722152e5c8c16209bcdc001)
+
+Phase 07 was verified on public `main` at 19:24 JST on 2026-12-04. [Joint raw score commit](https://github.com/AKTKN/chromalift/commit/209cc1599e5f2d9a733a37b734981a652bfd5d1f)
 
 ## Blockers / deviations
 

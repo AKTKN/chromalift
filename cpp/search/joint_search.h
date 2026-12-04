@@ -42,6 +42,7 @@ struct JointStats {
     std::size_t infeasible_contexts = 0;
     std::size_t conditional_stage1_calls = 0;
     std::size_t conditional_stage2_calls = 0;
+    std::size_t conditional_relift_iterations = 0;
     std::size_t conditional_relift_calls = 0;
     std::size_t conditional_relift_cache_hits = 0;
     bool early_stopped = false;

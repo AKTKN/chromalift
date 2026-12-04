@@ -1,42 +1,125 @@
-# qec-decoder-sim integration contract
+# qec-decoder-sim integration
 
-## Standalone first, optional adapter
+The optional adapter uses the simulator's protocol 2 external factory
+`chromalift.integrations.qec_decoder_sim:create_decoder`. Install the
+ChromaLift, simulator, and catalog wheels in the environment that will
+prepare and run the campaign. The standalone ChromaLift API has no
+simulator dependency. The pinned input and simulator revisions are in the
+source inventory. [Sources](SOURCES.md) · [Protocol and scoring decision](decisions/0009-simulator-protocol.md)
 
-ChromaLift imports no simulator dependency in its main API. The adapter entry point is proposed as
+## Prepared input and score mode
 
+Use the full detector view with authoritative Chromobius basis and color
+coordinates. `prepare_view(..., "full", color_coordinates=True)` and
+`views: [full]` select the simulator's canonical `xyz` mode. Pass
+`observable_bases` in the source's observable ID order. For a single
+observable, the resolver can use a recorded X or Z `memory_basis` and
+checks an explicit single basis against that record. The catalog's
+Lee tri-optimal memory recipe supplies `logical_X` or `logical_Z` labels
+and the corresponding memory basis. [Catalog transformation and validation](evidence/phase-00.md)
+
+For `global_fault_mwe`, specify `input_dem: raw` and `merge_policy: none`
+in preprocessing. The shared `DemMatrixModel` preserves the order and
+priors of the original DEM mechanisms. Its manifest identifies the
+reported raw-fault correction cost. The adapter rejects raw priors equal
+to one in this mode because the simulator's original-prior formula uses
+signed infinite log odds and the standalone score normalizes forced bits
+to zero. Zero priors are allowed.
+
+For `css_base`, omit preprocessing. The adapter prepares the raw color
+view and supplies its own weight artifact identifying the projected CSS
+variable domain and base prior convention. This mode supports the legacy
+CSS baseline in the same paired campaign. The two modes share detector
+samples and have their own correction-weight identities.
+[Standalone scoring modes](decisions/0008-joint-search.md)
+
+## Campaign configuration
+
+The checked schema-4 campaign uses Lee tri-optimal X and Z memory at
+distance 3, three rounds, and `p=0.001`. It pairs A0 CSS selection and
+raw baseline rescoring with perturbation, relift, correlation, the full
+default policy, and stock Chromobius. The six ChromaLift cases share a
+requested seed and named stream on each physical point.
+[Campaign fixture](../tests/fixtures/chromalift-campaign.yaml)
+
+Save the prefix runtime as `prefix.yaml`. Runtime paths are relative to
+this file.
+
+```yaml
+schema_version: 1
+storage: {path: dataset-resumed, checkpoint: auto}
+execution:
+  cpus: 1
+  memory_limit: 768MiB
+  tuning: {task_shots: 4, decoder_microbatch_shots: 2, max_in_flight_tasks: 2}
+scheduler: {kind: local}
 ```
-chromalift.integrations.qec_decoder_sim:create_decoder
+
+Save `resume.yaml` with the same storage and memory settings. Set
+`cpus` to 2, `task_shots` to 8 and `decoder_microbatch_shots` to 3.
+These execution settings preserve the sampling and decoder identities.
+Run from outside the checkout with `chromalift_checkout` set to the
+checkout and `chromalift_python` set to the installed wheel interpreter.
+
+```sh
+bench() {
+  env -u PYTHONPATH "$chromalift_python" -I -m qec_decoder_sim.benchmark "$@"
+}
+bench prepare "$chromalift_checkout/tests/fixtures/chromalift-campaign.yaml" \
+  --output prepared/chromalift.lock.json --offline
+bench preflight --lock prepared/chromalift.lock.json --runtime prefix.yaml
+bench run --lock prepared/chromalift.lock.json --runtime prefix.yaml --max-shots 8
+bench run --lock prepared/chromalift.lock.json --runtime resume.yaml
+bench verify dataset-resumed
 ```
 
-Verify local simulator's actual external factory, resolver, parameter schema, registry/discovery and resource-context contract before implementing. The observed revision has `DecoderDescriptorV2`, `DecodeContext`, `DecoderV2.decode_batch(detectors, context) -> DecoderBatch`, `PreparedView`, `DemMatrixModel`, `DecoderSpec`, and typed metadata. Prefer existing external protocol, not a fork of the evaluator. Source paths and revisions in SOURCES.md. No new global registry entry unless actual integration requires one. If needed, minimal change on a separate reviewed sibling branch.
+The preparation directory holds the portable source, model artifact
+digests, plan, and implementation receipts. The checked workflow
+extended eight shots per case to 24. All 336 rows in the 14 cases
+matched an uninterrupted run, including shot IDs, actual and estimated
+observables, costs, and typed metadata. `open_dataset("dataset-resumed")`
+reads committed batches and case artifacts. Use `iter_batches` with a
+full `decoder_case_id` to compare these columns and the `sample_set_id`.
+`iter_cases` gives verified access to `weight.json`, `view.raw.dem`, and
+`detector_map.json` through `read_case_artifact`.
+[Simulator campaign contract](https://github.com/AKTKN/qec-decoder-sim/blob/49453a4720eb311b76c665827cdf42bbd76dac6d/docs/development/platform_integration/campaign.md)
 
-## Prepared input
+For PBS script generation, save `pbs.yaml` with the same execution
+settings as `resume.yaml`, `storage.path` set to `dataset-pbs`, and
+the following scheduler. Use the absolute interpreter path of the
+installed wheel environment for `executable`.
 
-- Full X+Z detector data, raw DEM; in the inspected simulator the literal `prepare_view(source, "full", color_coordinates=True, ...)` is used (earlier design shorthand `xyz` means both sectors, not necessarily an accepted literal). Use the local API name and document it. A sector-restricted view may remove information needed for correlation.
-- `merge_policy="none"` with raw mechanism ordering and `DemMatrixModel`/canonical model hash where supported. No decomposed or merged surrogate mislabeled as raw. If prepared view includes a raw model and original DEM, verify they agree. Coordinates and detector IDs must come from that same view; no reordering without a bijection.
-- Canonical Chromobius basis/color; explicit observable labels/sector mapping from verified metadata where needed. Input width and predicted observable width/order match the view. Catalog identity, raw DEM hash, resolved parameters, projection/filtering policy and backend build identity form scientific provenance.
-- Factory receives resolved configuration and resource context as supported. Report conservative/exact resource estimate with correct kind; honor maximum workspace bytes or reject with useful estimate rather than overcommitting. No simulator truth, actual observable outcomes, future samples or hidden evaluator data passed into the decoder.
+```yaml
+scheduler:
+  kind: pbs
+  cpus_per_node: 2
+  memory: 2gb
+  walltime: '00:10:00'
+  environment: {kind: python, executable: /path/to/installed/environment/bin/python}
+```
 
-## Protocol and metadata
+The checked dry run wrote two shell scripts and a job plan with seven
+case IDs per point shard. No jobs were submitted.
 
-Implement the actual `DecoderDescriptorV2` and `DecoderBatch` types using the pinned/current definitions. Use `DecodeContext.shot_ids` (int64 nonnegative global IDs), sample-set ID and the resolved RNG identity rather than sequential state. The RNG scheme must be invariant to batch splits, reorder, worker counts and resumed evaluation. Do not copy MERO-specific RNG policy string; register/version ChromaLift's own resolved RNG scheme through the actual platform extension contract. Include native backend and package dependencies in the implementation fingerprint. Check save/reload/recompile behavior. Raw/bit-packed conversion occurs once per batch; report the API's actual supported format.
+```sh
+bench submit --lock prepared/chromalift.lock.json --runtime pbs.yaml --output pbs-jobs --dry-run
+```
 
-Suggested typed per-shot fields (adapt to actual metadata schema and use namespace):
+## Direct factory use
 
-| Field | Type / semantics |
-|---|---|
-| `chromalift.syndrome_consistent` | bool, H0f=s for raw correction; bind `syndrome_consistent` role if supported |
-| `chromalift.stage1_calls`, `stage2_calls` | nonnegative integer, actual native solver calls (exclude cache hits) |
-| `chromalift.unique_candidates` | nonnegative integer, define distinct full supports and scope explicitly |
-| `chromalift.relift_cache_hits` | nonnegative integer, exact same context keys |
-| `chromalift.correlation_calls` | nonnegative integer, conditional hypotheses processed |
-| `chromalift.relift_iterations` | nonnegative integer, define total vs maximum depth clearly |
-| `chromalift.joint_score_calls`, `infeasible_pairs` | nonnegative integer, actual reconstructions / distinct infeasible pairs |
-| `chromalift.selected_candidate_origin` | versioned integer enum or actual allowed type; publish enum mapping |
-| `correction_weight` | raw prior log-odds with correct variable domain and model identity, only when valid |
+For an existing source and detector batch, prepare the same full raw
+view, then use `resolve_decoder` and `compile_resolved_decoder` from
+`qec_decoder_sim.decoders`. Construct `DecoderPointContext` with the
+actual sample-set ID and pass it to `resolve_decoder`. Supply the
+factory's import string on `DecoderSpec.adapter`, the chosen options on
+`DecoderSpec.parameters`, and the raw unmerged `DemMatrixSpec` on
+`DecoderSpec.preprocessing` for global scoring. `compile_resolved_decoder`
+accepts a `ResourceContext` with an optional `max_workspace_bytes` cap.
 
-Use typed failure/validity representation allowed by platform; if it cannot represent a typed failure without treating it as a valid prediction, reject the configuration or document and minimally extend the contract, never produce a false success. Do not set `native_converged` merely because a matching result exists. No soft-output, confidence or gap metadata. If using a `CorrectionWeightSpec`, use the exact formula, variable domain, probability source and model hash supported by current manager; `dem_matrix_variable` only when actual scored vector is the same raw matrix model. Distinguish evaluated raw-fault weight from quantized generation objective. Do not emit an incompatible artifact to make evaluator accept results.
-
-## Acceptance
-
-Verify factory creation from real `PreparedView`, current parameter resolution, descriptor/model agreement, validation for unsupported views, missing annotations, incompatible metadata, empty batches and invalid binary input. On same detector rows and explicit shot IDs, standalone and adapter outputs agree (including detailed counters), as do full/split/reordered/resumed executions. Verify paired samples are shared among baseline, perturbation, relift, correlated and full variants; evaluator truth remains outside decoder. Confirm campaign lock/provenance and metadata schema, implementation fingerprint, standard PyMatching/Chromobius coexistence and existing simulator tests. Use actual supported command lines/configs in final docs, not guessed syntax. Run local bounded worker/resume/PBS script-generation or dry-run checks; do not submit jobs. Add Sinter adapter only if its verified protocol is straightforward and doesn't delay required integration; document RNG behavior for interfaces without global shot IDs. Record actual smoke results and failures.
+Call the compiled decoder with the detector rows and
+`DecodeContext(sample_set_id, shot_ids, resolved.randomness)`. The
+simulator supplies signed-int64 absolute shot IDs. For a standalone
+comparison, use the resolved effective `perturbation_seed` with the same
+detector rows and IDs. The protocol returns a `DecoderBatch` with
+Boolean predictions, float64 correction costs, and selected scalar
+metadata. [RNG, metadata and resource contracts](decisions/0009-simulator-protocol.md)

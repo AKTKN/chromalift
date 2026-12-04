@@ -40,9 +40,23 @@ struct ShotTrace {
     std::optional<JointSearchResult> joint;
 };
 
+struct ShotMetrics {
+    double score = 0.0;
+    std::uint64_t stage1_calls = 0;
+    std::uint64_t stage2_calls = 0;
+    std::uint64_t relift_iterations = 0;
+    std::uint64_t relift_cache_hits = 0;
+    std::uint64_t correlation_calls = 0;
+    std::uint64_t joint_score_calls = 0;
+    std::uint64_t joint_score_cache_hits = 0;
+    std::uint64_t infeasible_pairs = 0;
+    std::uint64_t retained_joint_pairs = 0;
+};
+
 struct DecodeResult {
     std::vector<std::uint8_t> predictions;
     std::vector<ShotTrace> traces;
+    std::vector<ShotMetrics> metrics;
 };
 
 class Decoder final {
@@ -57,7 +71,8 @@ public:
     FinalScore final_score() const { return final_score_; }
     double joint_weight_scale() const;
     std::pair<std::size_t, std::size_t> workspace_builds() const;
-    DecodeResult decode_batch(std::span<const std::uint8_t> samples, std::span<const std::int64_t> shot_ids, bool trace);
+    DecodeResult decode_batch(std::span<const std::uint8_t> samples, std::span<const std::int64_t> shot_ids,
+                              bool trace, bool capture_metrics = false);
 
 private:
     const std::shared_ptr<const CompiledModel> model_;

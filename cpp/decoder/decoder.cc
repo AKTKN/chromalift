@@ -18,11 +18,19 @@ std::shared_ptr<const CompiledModel> require_model(std::shared_ptr<const Compile
     return model;
 }
 
+void count_attempt(ShotMetrics* metrics, const ColorAttempt& attempt) {
+    if (metrics) {
+        ++metrics->stage1_calls;
+        metrics->stage2_calls += attempt.lift_called;
+    }
+}
+
 std::optional<Candidate> decode_sector(SectorDecoder& decoder, std::span<const std::uint8_t> syndrome,
-                                       std::uint64_t shot_id, SectorTrace* trace) {
+                                       std::uint64_t shot_id, SectorTrace* trace, ShotMetrics* metrics) {
     std::optional<Candidate> best;
     for (std::size_t color = 0; color < 3; ++color) {
         for (auto& attempt : decoder.generate_ensemble(color, syndrome, shot_id)) {
+            count_attempt(metrics, attempt);
             if (attempt.candidate && (!best || better_candidate(*attempt.candidate, *best))) {
                 best = trace ? attempt.candidate : std::move(attempt.candidate);
             }
@@ -41,7 +49,7 @@ std::optional<Candidate> decode_sector(SectorDecoder& decoder, std::span<const s
 std::vector<Candidate> decode_sector_beam(SectorDecoder& decoder,
                                           const std::array<ColorDecomposition, 3>& colors,
                                           const ReliftPolicy& policy, std::span<const std::uint8_t> syndrome,
-                                          std::uint64_t shot_id, SectorTrace* trace) {
+                                          std::uint64_t shot_id, SectorTrace* trace, ShotMetrics* metrics) {
     std::optional<ReliftOperator> relift;
     if (policy.relift_depth > 0) {
         relift.emplace(decoder, colors, syndrome);
@@ -53,6 +61,7 @@ std::vector<Candidate> decode_sector_beam(SectorDecoder& decoder,
             relift->remember(attempts);
         }
         for (auto& attempt : attempts) {
+            count_attempt(metrics, attempt);
             if (attempt.candidate) {
                 if (trace) {
                     seeds.push_back(*attempt.candidate);
@@ -67,13 +76,17 @@ std::vector<Candidate> decode_sector_beam(SectorDecoder& decoder,
     }
     auto search = relift ? search_relift(std::move(seeds), policy, *relift, trace != nullptr)
                          : ReliftSearch{top_beam(std::move(seeds), policy.beam_width), 0, {}};
+    const ReliftStats relift_stats = relift ? relift->stats() : ReliftStats{};
+    if (metrics) {
+        metrics->stage2_calls += relift_stats.calls;
+        metrics->relift_iterations += search.iterations;
+        metrics->relift_cache_hits += relift_stats.cache_hits;
+    }
     if (trace && !search.beam.empty()) {
         trace->selected_color = search.beam.front().color;
         trace->selected_member = search.beam.front().member;
         trace->search = search;
-        if (relift) {
-            trace->relift = relift->stats();
-        }
+        trace->relift = relift_stats;
     }
     return std::move(search.beam);
 }
@@ -127,7 +140,7 @@ double Decoder::joint_weight_scale() const {
 }
 
 DecodeResult Decoder::decode_batch(std::span<const std::uint8_t> samples,
-                                   std::span<const std::int64_t> shot_ids, bool trace) {
+                                   std::span<const std::int64_t> shot_ids, bool trace, bool capture_metrics) {
     const auto shots = shot_ids.size();
     const auto num_detectors = model_->raw.detectors.size();
     const auto num_observables = model_->raw.observable_bases.size();
@@ -149,10 +162,14 @@ DecodeResult Decoder::decode_batch(std::span<const std::uint8_t> samples,
     if (trace) {
         result.traces.resize(shots);
     }
+    if (capture_metrics) {
+        result.metrics.resize(shots);
+    }
     std::array<std::vector<std::uint8_t>, 2> syndromes;
     for (std::size_t row = 0; row < shots; ++row) {
         const auto raw_syndrome = samples.subspan(row * num_detectors, num_detectors);
         auto* shot_trace = trace ? &result.traces[row] : nullptr;
+        auto* metrics = capture_metrics ? &result.metrics[row] : nullptr;
         const auto shot_id = static_cast<std::uint64_t>(shot_ids[row]);
         std::array<std::vector<Candidate>, 2> initial;
         const auto predict = [&](std::span<const std::size_t> observables) {
@@ -180,7 +197,7 @@ DecodeResult Decoder::decode_batch(std::span<const std::uint8_t> samples,
             if (joint_scorer_) {
                 auto& beam = initial[sector];
                 beam = decode_sector_beam(sectors_[sector], model_->colors[sector], relift_, syndrome,
-                                          shot_id, sector_trace);
+                                          shot_id, sector_trace, metrics);
                 if (shot_trace && !beam.empty()) {
                     shot_trace->css_score += beam.front().css_score;
                 }
@@ -188,10 +205,10 @@ DecodeResult Decoder::decode_batch(std::span<const std::uint8_t> samples,
             }
             std::optional<Candidate> best;
             if (relift_.relift_depth == 0) {
-                best = decode_sector(sectors_[sector], syndrome, shot_id, sector_trace);
+                best = decode_sector(sectors_[sector], syndrome, shot_id, sector_trace, metrics);
             } else {
                 auto beam = decode_sector_beam(sectors_[sector], model_->colors[sector], relift_, syndrome,
-                                               shot_id, sector_trace);
+                                               shot_id, sector_trace, metrics);
                 if (!beam.empty()) {
                     best = std::move(beam.front());
                 }
@@ -205,6 +222,9 @@ DecodeResult Decoder::decode_batch(std::span<const std::uint8_t> samples,
             if (shot_trace) {
                 shot_trace->css_score += best->css_score;
             }
+            if (metrics) {
+                metrics->score += best->css_score;
+            }
         }
         if (joint_scorer_) {
             auto joint = search_joint(*model_, *joint_scorer_, conditional_priors_.get(), initial,
@@ -214,6 +234,19 @@ DecodeResult Decoder::decode_batch(std::span<const std::uint8_t> samples,
                                           " (shot ID " + std::to_string(shot_id) + ")");
             }
             predict(joint.beam.front().score.observables);
+            if (metrics) {
+                const auto& stats = joint.stats;
+                metrics->score = joint.beam.front().score.score;
+                metrics->stage1_calls += stats.conditional_stage1_calls;
+                metrics->stage2_calls += stats.conditional_stage2_calls;
+                metrics->relift_iterations += stats.conditional_relift_iterations;
+                metrics->relift_cache_hits += stats.conditional_relift_cache_hits;
+                metrics->correlation_calls = stats.contexts;
+                metrics->joint_score_calls = stats.score_calls;
+                metrics->joint_score_cache_hits = stats.cache_hits;
+                metrics->infeasible_pairs = stats.infeasible_pairs;
+                metrics->retained_joint_pairs = joint.beam.size();
+            }
             if (shot_trace) {
                 shot_trace->joint = std::move(joint);
             }

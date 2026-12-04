@@ -98,6 +98,16 @@ py::dict sector_record(const SectorProjection& sector, const std::array<ColorDec
                     "colors"_a=decompositions);
 }
 
+py::list raw_faults(const CompiledModel& model) {
+    py::list faults;
+    for (std::size_t id = 0; id < model.raw.faults.size(); ++id) {
+        const auto& fault = model.raw.faults[id];
+        faults.append(py::dict("id"_a=id, "probability"_a=fault.probability, "detectors"_a=fault.detectors,
+                               "observables"_a=fault.observables, "tag"_a=fault.tag));
+    }
+    return faults;
+}
+
 py::dict debug_model(const CompiledModel& model) {
     py::list detectors;
     for (const auto& detector : model.raw.detectors) {
@@ -108,12 +118,6 @@ py::dict debug_model(const CompiledModel& model) {
     for (const auto basis : model.raw.observable_bases) {
         observable_bases.append(basis_label(basis));
     }
-    py::list faults;
-    for (std::size_t id = 0; id < model.raw.faults.size(); ++id) {
-        const auto& fault = model.raw.faults[id];
-        faults.append(py::dict("id"_a=id, "probability"_a=fault.probability, "detectors"_a=fault.detectors,
-                               "observables"_a=fault.observables, "tag"_a=fault.tag));
-    }
     py::dict sectors;
     for (std::size_t i = 0; i < model.projection.sectors.size(); ++i) {
         const auto& sector = model.projection.sectors[i];
@@ -121,7 +125,7 @@ py::dict debug_model(const CompiledModel& model) {
     }
     return py::dict("num_detectors"_a=model.raw.detectors.size(),
                     "num_observables"_a=model.raw.observable_bases.size(), "detectors"_a=detectors,
-                    "observable_bases"_a=observable_bases, "raw_faults"_a=faults,
+                    "observable_bases"_a=observable_bases, "raw_faults"_a=raw_faults(model),
                     "source_dem_sha256"_a=model.source_dem_sha256, "model_hash"_a=model.model_hash,
                     "support_policy"_a=(model.policy == SupportPolicy::Strict ? "strict" : "lee_compatible"),
                     "sectors"_a=sectors);
@@ -158,6 +162,7 @@ void bind_model(py::module_& module) {
         .def_property_readonly("num_observables", [](const CompiledModel& model) { return model.raw.observable_bases.size(); })
         .def_readonly("source_dem_sha256", &CompiledModel::source_dem_sha256)
         .def_readonly("model_hash", &CompiledModel::model_hash)
+        .def("raw_faults", &raw_faults)
         .def("debug_dict", &debug_model);
     module.def("_compile_model", &compile_model, "coordinates"_a, "observable_bases"_a, "events"_a,
                "support_policy"_a, "source_dem_sha256"_a, "model_hash"_a);

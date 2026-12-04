@@ -1,0 +1,90 @@
+schema_version: 4
+experiment:
+  name: chromalift_tri_optimal_smoke
+sources:
+  - id: tri_optimal
+    kind: catalog
+    recipe: color/666/color-code-stim-tri-optimal
+    parameters:
+      distance: 3
+      rounds: 3
+      p: 0.001
+    sweep:
+      memory_basis: ["X", "Z"]
+decoders:
+  - id: a0_css
+    adapter: &chromalift chromalift.integrations.qec_decoder_sim:create_decoder
+    views: &full_view [full]
+    randomness: &paired_stream
+      policy: chromalift-sample-set-shot-v1
+      rng_stream_id: paired-tri-optimal-v1
+    parameters:
+      perturbation_seed: 108195
+      ensemble_size: 1
+      relift_depth: 0
+      correlation_rounds: 0
+      conditional_relift_depth: 0
+      final_score: css_base
+  - id: a1_raw
+    adapter: *chromalift
+    views: *full_view
+    randomness: *paired_stream
+    preprocessing: &raw_matrix
+      input_dem: raw
+      merge_policy: none
+      observable_conflicts: error
+    parameters:
+      perturbation_seed: 108195
+      ensemble_size: 1
+      relift_depth: 0
+      correlation_rounds: 0
+      conditional_relift_depth: 0
+  - id: perturbation
+    adapter: *chromalift
+    views: *full_view
+    randomness: *paired_stream
+    preprocessing: *raw_matrix
+    parameters:
+      perturbation_seed: 108195
+      ensemble_size: 12
+      relift_depth: 0
+      correlation_rounds: 0
+      conditional_relift_depth: 0
+  - id: relift
+    adapter: *chromalift
+    views: *full_view
+    randomness: *paired_stream
+    preprocessing: *raw_matrix
+    parameters:
+      perturbation_seed: 108195
+      ensemble_size: 1
+      relift_depth: 2
+      correlation_rounds: 0
+      conditional_relift_depth: 0
+  - id: correlation
+    adapter: *chromalift
+    views: *full_view
+    randomness: *paired_stream
+    preprocessing: *raw_matrix
+    parameters:
+      perturbation_seed: 108195
+      ensemble_size: 1
+      relift_depth: 0
+      correlation_rounds: 1
+      conditional_relift_depth: 0
+  - id: full
+    adapter: *chromalift
+    views: *full_view
+    randomness: *paired_stream
+    preprocessing: *raw_matrix
+    parameters:
+      perturbation_seed: 108195
+  - id: chromobius_stock
+    adapter: chromobius_stock
+    views: *full_view
+sampling:
+  root_seed: 275317
+  max_shots: 24
+analysis:
+  metrics:
+    tri_optimal: logical_bit_parity_per_round
