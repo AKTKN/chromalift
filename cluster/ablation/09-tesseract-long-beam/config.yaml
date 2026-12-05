@@ -1,0 +1,72 @@
+schema_version: 4
+
+experiment:
+  name: tesseract_long_beam_subthreshold
+
+sources:
+  - id: tri_optimal
+    kind: catalog
+    recipe: color/666/color-code-stim-tri-optimal
+
+    points:
+      - {distance: 3, rounds: 12}
+      - {distance: 5, rounds: 20}
+      - {distance: 7, rounds: 28}
+      - {distance: 9, rounds: 36}
+      - {distance: 11, rounds: 44}
+      - {distance: 13, rounds: 52}
+      - {distance: 15, rounds: 60}
+
+    sweep:
+      p:
+        - 0.0005
+        - 0.0006
+        - 0.0007
+        - 0.0008
+        - 0.0009
+        - 0.001
+        - 0.0015
+        - 0.002
+        - 0.0025
+        - 0.003
+      memory_basis: [X, Z]
+
+decoders:
+  - id: tesseract_long_beam
+    adapter: tesseract_upstream
+    views: [full]
+
+    parameters:
+      det_beam: 20
+      pqlimit: 1000000
+      beam_climbing: true
+      no_revisit_dets: true
+      det_penalty: 0.0
+      merge_errors: true
+      sparsify_errors: false
+      sparsify_base_degree: -1
+      sparsify_max_degree: -1
+      sparsify_reactivate_limit: -1
+      num_det_orders: 21
+      det_order_method: Index
+      seed: 2384753
+      verbose: false
+      create_visualization: false
+
+    metadata:
+      - tesseract.low_confidence
+      - tesseract.syndrome_consistent
+
+sampling:
+  root_seed: 840173
+  max_shots: 100000000
+  max_errors: 1600
+  target_relative_ci_half_width: 0.05
+  confidence_level: 0.95
+  error_metric: logical_mismatch
+
+analysis:
+  confidence_level: 0.95
+  interval: clopper_pearson
+  metrics:
+    tri_optimal: logical_bit_parity_per_round

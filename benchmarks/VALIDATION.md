@@ -130,3 +130,37 @@ existing A0 extraction stored 4,692,096 rows in 58,316,290 Parquet bytes.
 Applying that historical ratio as an illustration gives about 2.72 TB at
 the cap. Actual results depend on when each case stops and how its rows
 compress. No production Monte Carlo ran during validation.
+
+## Cluster path migration
+
+SHA-256 checks matched all 18 scientific and runtime YAML files before and
+after relocation. The validator matched all 2,190 case records against
+the earlier manifest, with a new `campaign_path` field for the deployed
+directories. The Tesseract configuration still expands to 140 cases.
+
+All nine launchers passed `bash -n`. A local shell harness verified that
+they enter the submission directory and use nine distinct prepared locks
+and results directories. Concurrent starts in a ChromaLift campaign and
+the Tesseract campaign each prepared one lock. The ChromaLift preflight
+and digest check exercised the reuse of a checksum receipt that named the
+old configuration path. The two fixed Tesseract PBS log paths matched
+their original directives. The ChromaLift scripts route their joined logs
+to the shared `cluster/logs/` directory.
+
+The independent campaign suite passed all 15 tests, and the full regular
+Python and integration suite passed all 204 tests. The separate historical
+Lee suite passed six tests, and CTest passed all seven native tests.
+
+A bounded ChromaLift pilot used A0 and A4-K4 at distance 3, `p=0.003`, in
+both bases. The old launcher prepared a lock in a scratch copy of the old
+layout, and a capped run committed 16 shots per case. The relocated launcher
+reused the original lock and results in place, extended each case to 64
+shots, and matched all 256 rows from a fresh run under the new layout.
+Both prepared locks retained their SHA-256 digests after reuse.
+
+A separate native Tesseract pilot used the audited stock wheel
+`0.1.1.dev20261117025421` with the supplied decoder parameters. It ran 16
+shots for each memory basis at distance 3 and `p=0.003`. The rerun reused
+the prepared lock, and `qec-benchmark verify` confirmed 32 rows across two
+cases. Both pilots used local scratch copies of the launchers and simulated
+PBS variables. Live scheduler submission and log routing remain untested.

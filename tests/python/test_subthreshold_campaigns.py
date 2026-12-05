@@ -1,6 +1,8 @@
 """Coverage and bounded native checks for the subthreshold campaigns."""
 
+import csv
 import math
+import os
 import shutil
 import subprocess
 import sys
@@ -15,7 +17,8 @@ import stim
 from chromalift import Decoder
 from chromalift._model import compile_model
 
-BENCHMARKS = Path(__file__).resolve().parents[2] / "benchmarks"
+REPO = Path(__file__).resolve().parents[2]
+BENCHMARKS = REPO / "benchmarks"
 CAMPAIGNS = {
     "01-ensemble-small": 144,
     "02-ensemble-large": 36,
@@ -26,6 +29,7 @@ CAMPAIGNS = {
     "07-ablation-b-small": 700,
     "08-ablation-b-large": 280,
 }
+REFERENCE_CAMPAIGN = "09-tesseract-long-beam"
 RECIPE = "color/666/color-code-stim-tri-optimal"
 ADAPTER = "chromalift.integrations.qec_decoder_sim:create_decoder"
 RNG = {"policy": "chromalift-sample-set-shot-v1", "rng_stream_id": "chromalift-subthreshold-v1"}
@@ -60,8 +64,8 @@ COUNTERS = (
 
 
 def _campaign_dir(name):
-    stage = "parametersweep" if int(name[:2]) < 5 else "ablation"
-    return BENCHMARKS / stage / name
+    stage = "param_sweep" if int(name[:2]) < 5 else "ablation"
+    return REPO / "cluster" / stage / name
 
 
 def _expected_owners():
@@ -138,9 +142,12 @@ def test_campaign_coverage_and_ownership(simulator_spec):
     assert seen == _expected_owners()
 
 
-@pytest.mark.parametrize("name", CAMPAIGNS)
+@pytest.mark.parametrize("name", (*CAMPAIGNS, REFERENCE_CAMPAIGN))
 def test_runtime_and_pbs_paths(simulator_spec, name):
     folder = _campaign_dir(name)
+    reference = name == REFERENCE_CAMPAIGN
+    config = folder / ("config.yaml" if reference else "experiment.v4.yaml")
+    assert simulator_spec.load_campaign_spec(config).sources
     runtime = simulator_spec.load_runtime_profile(folder / "runtime.yaml")
     assert runtime.storage.path == folder / "results"
     assert runtime.storage.checkpoint_interval is None
@@ -148,36 +155,118 @@ def test_runtime_and_pbs_paths(simulator_spec, name):
     assert runtime.execution.cpus == 96 and runtime.execution.memory_limit is None
     assert runtime.execution.tuning.decoder_microbatch_shots == 32
     assert runtime.execution.tuning.task_shots is runtime.execution.tuning.ipc_buffer_bytes is None
-    script = folder / "run.pbs.sh"
+    script = folder / ("run.pbs" if reference else "run.pbs.sh")
     subprocess.run(["bash", "-n", script], check=True)
     contents = script.read_text()
+    lines = contents.splitlines()
     assert "#PBS -l select=1:ncpus=96:mem=350gb" in contents
-    prefix = folder.relative_to(BENCHMARKS.parent)
-    assert str(prefix / "experiment.v4.yaml") in contents
-    assert str(prefix / "runtime.yaml") in contents
-    assert str(prefix / "work") in contents and "/benchmark.lock.json" in contents
+    prefix = folder.relative_to(REPO)
+    assert f'CONFIG_FILE="{prefix / config.name}"' in lines
+    assert f'RUNTIME_FILE="{prefix / "runtime.yaml"}"' in lines
+    assert f'LOCK_FILE="{prefix / "prepared/benchmark.lock.json"}"' in lines
+    assert 'cd "$PBS_O_WORKDIR"' in lines
+    assert "benchmarks/parametersweep/" not in contents
+    assert "benchmarks/ablation/" not in contents
+    assert "experiments/chromalift_subthreshold/" not in contents
+    assert "POINT_DIR" not in contents
+    if reference:
+        assert "#PBS -o cluster/logs/tesseract-long-beam.o" in lines
+        assert "#PBS -e cluster/logs/tesseract-long-beam.e" in lines
+    else:
+        assert "#PBS -j oe" in lines
+        assert "#PBS -o cluster/logs/" in lines
+
+
+@pytest.mark.parametrize("name", ("01-ensemble-small", REFERENCE_CAMPAIGN))
+def test_pbs_prepares_once_and_reruns_from_same_lock(tmp_path, monkeypatch, name):
+    reference = name == REFERENCE_CAMPAIGN
+    config_name = "config.yaml" if reference else "experiment.v4.yaml"
+    script_name = "run.pbs" if reference else "run.pbs.sh"
+    source = _campaign_dir(name)
+    prefix = source.relative_to(REPO)
+    repo = tmp_path / "submission directory"
+    campaign = repo / prefix
+    campaign.mkdir(parents=True)
+    for filename in (config_name, "runtime.yaml", script_name):
+        shutil.copy2(source / filename, campaign)
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "activate").write_text('test "$1" = qec-decoder-sim\n')
+    benchmark = bin_dir / "qec-benchmark"
+    benchmark.write_text(
+        r"""#!/usr/bin/env bash
+set -eu
+printf '%s\n' "$*" >> "$PBS_TEST_CALLS"
+case "$1" in
+    prepare)
+        [[ -f "$2" && "$3" == --output && ! -e "$4" && "$5" == --offline ]]
+        printf '%s\n' 'prepared' > "$4"
+        ;;
+    run|preflight)
+        [[ "$2" == --lock && -f "$3" && "$4" == --runtime && -f "$5" ]]
+        ;;
+    *) exit 1 ;;
+esac
+"""
+    )
+    benchmark.chmod(0o755)
+    calls = tmp_path / "calls"
+    monkeypatch.setenv("PATH", str(bin_dir), prepend=os.pathsep)
+    monkeypatch.setenv("PBS_TEST_CALLS", str(calls))
+    monkeypatch.setenv("PBS_O_WORKDIR", str(repo))
+    monkeypatch.setenv("PBS_JOBID", "111.test")
+    monkeypatch.delenv("REUSE_LOCK_JOB_ID", raising=False)
+    monkeypatch.delenv("PREFLIGHT_ONLY", raising=False)
+    if not reference:
+        monkeypatch.setenv("PREFLIGHT_ONLY", "1")
+    command = ["bash", campaign / script_name]
+    subprocess.run(command, cwd=tmp_path, check=True)
+    monkeypatch.setenv("PBS_JOBID", "112.test")
+    monkeypatch.delenv("PREFLIGHT_ONLY", raising=False)
+    subprocess.run(command, cwd=tmp_path, check=True)
+
+    lock = prefix / "prepared/benchmark.lock.json"
+    prepared_mode = "run" if reference else "preflight"
+    run_args = f"--lock {lock} --runtime {prefix / 'runtime.yaml'}"
+    expected_calls = [
+        f"prepare {prefix / config_name} --output {lock} --offline",
+        f"{prepared_mode} {run_args}",
+        f"run {run_args}",
+    ]
+    assert calls.read_text().splitlines() == expected_calls
+    if not reference:
+        config = campaign / config_name
+        config.write_bytes(config.read_bytes() + b"\n# changed since preparation\n")
+        stale = subprocess.run(command, cwd=tmp_path, capture_output=True, check=False)
+        assert stale.returncode != 0
+        assert calls.read_text().splitlines() == expected_calls
 
 
 def test_validator_reproduces_manifest_and_rejects_renamed_duplicate(simulator_spec, tmp_path):
     yaml = pytest.importorskip("yaml")
-    validator = tmp_path / "validate_subthreshold.py"
-    manifest = tmp_path / "subthreshold_cases.csv"
+    validator = tmp_path / "benchmarks" / "validate_subthreshold.py"
+    validator.parent.mkdir()
+    manifest = validator.with_name("subthreshold_cases.csv")
     shutil.copyfile(BENCHMARKS / validator.name, validator)
     for name in CAMPAIGNS:
         folder = _campaign_dir(name)
-        copy = tmp_path / folder.relative_to(BENCHMARKS)
+        copy = tmp_path / folder.relative_to(REPO)
         copy.mkdir(parents=True)
         for filename in ("experiment.v4.yaml", "runtime.yaml", "run.pbs.sh"):
             shutil.copy2(folder / filename, copy / filename)
     args = [sys.executable, str(validator)]
     subprocess.run([*args, "--write-manifest"], cwd=tmp_path.parent, check=True)
     assert manifest.read_bytes() == (BENCHMARKS / manifest.name).read_bytes()
+    with manifest.open(newline="") as rows:
+        paths = {(row["campaign"], row["campaign_path"]) for row in csv.DictReader(rows)}
+    assert paths == {(name, _campaign_dir(name).relative_to(REPO).as_posix()) for name in CAMPAIGNS}
     subprocess.run(args, cwd=tmp_path.parent, check=True)
 
     source = _campaign_dir("01-ensemble-small") / "experiment.v4.yaml"
     [baseline] = [decoder for decoder in yaml.safe_load(source.read_text())["decoders"]
                   if decoder["id"] == "a1"]
-    config = tmp_path / "ablation" / "05-ablation-a-small" / "experiment.v4.yaml"
+    config = tmp_path / "cluster" / "ablation" / "05-ablation-a-small" / "experiment.v4.yaml"
     destination = simulator_spec.load_campaign_spec(config)
     [overlap] = [entry.id for entry in destination.sources if entry.spec.parameters == {
         "distance": 5, "rounds": 20, "p": 0.0008, "memory_basis": "X",

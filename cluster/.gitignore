@@ -1,0 +1,4 @@
+/*/*/prepared/
+!/logs/
+/logs/*
+!/logs/.gitkeep

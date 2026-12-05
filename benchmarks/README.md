@@ -12,15 +12,18 @@ provider](https://github.com/AKTKN/qec-benchmark-catalog/blob/21c784829d33a489a3
 
 | Campaign | Distances | Decoder cases, including both bases |
 | --- | --- | ---: |
-| [01-ensemble-small](parametersweep/01-ensemble-small/experiment.v4.yaml) | 5, 7, 9, 11 | 144 |
-| [02-ensemble-large](parametersweep/02-ensemble-large/experiment.v4.yaml) | 13 | 36 |
-| [03-relift-small](parametersweep/03-relift-small/experiment.v4.yaml) | 5, 7, 9, 11 | 128 |
-| [04-relift-large](parametersweep/04-relift-large/experiment.v4.yaml) | 13 | 32 |
-| [05-ablation-a-small](ablation/05-ablation-a-small/experiment.v4.yaml) | 3, 5, 7, 9, 11 | 612 |
-| [06-ablation-a-large](ablation/06-ablation-a-large/experiment.v4.yaml) | 13, 15 | 258 |
-| [07-ablation-b-small](ablation/07-ablation-b-small/experiment.v4.yaml) | 3, 5, 7, 9, 11 | 700 |
-| [08-ablation-b-large](ablation/08-ablation-b-large/experiment.v4.yaml) | 13, 15 | 280 |
+| [01-ensemble-small](../cluster/param_sweep/01-ensemble-small/experiment.v4.yaml) | 5, 7, 9, 11 | 144 |
+| [02-ensemble-large](../cluster/param_sweep/02-ensemble-large/experiment.v4.yaml) | 13 | 36 |
+| [03-relift-small](../cluster/param_sweep/03-relift-small/experiment.v4.yaml) | 5, 7, 9, 11 | 128 |
+| [04-relift-large](../cluster/param_sweep/04-relift-large/experiment.v4.yaml) | 13 | 32 |
+| [05-ablation-a-small](../cluster/ablation/05-ablation-a-small/experiment.v4.yaml) | 3, 5, 7, 9, 11 | 612 |
+| [06-ablation-a-large](../cluster/ablation/06-ablation-a-large/experiment.v4.yaml) | 13, 15 | 258 |
+| [07-ablation-b-small](../cluster/ablation/07-ablation-b-small/experiment.v4.yaml) | 3, 5, 7, 9, 11 | 700 |
+| [08-ablation-b-large](../cluster/ablation/08-ablation-b-large/experiment.v4.yaml) | 13, 15 | 280 |
 | **Total** | | **2,190** |
+
+The Tesseract long-beam reference has its own campaign in the ablation
+directory. [Reference configuration](../cluster/ablation/09-tesseract-long-beam/config.yaml)
 
 The ensemble sweep uses `M = 1, 2, 4, 8, 12, 16, 24, 32, 64` at
 `p = 0.0008, 0.001` with relift disabled. The relift sweep uses
@@ -48,8 +51,9 @@ A4-K4, and every B-series configuration cover the full main grid. The
 union contains 1,960 main cases, 140 additional ensemble cases, and 90
 additional relift cases. [Case ownership manifest](subthreshold_cases.csv)
 
-The manifest maps campaign, source group, physical parameters, decoder alias,
-and scientific settings for each planned case. Prepared locks record the
+The ChromaLift manifest maps the cases in campaigns 01–08 to their
+repository-relative `campaign_path`, source group, physical parameters,
+decoder alias, and scientific settings. Prepared locks record the
 materialized circuit and DEM identities, the resolved perturbation seed and
 the simulator's `sample_set_id` and `decoder_case_id`.
 
@@ -105,65 +109,118 @@ main used for verification](https://github.com/AKTKN/qec-decoder-sim/commit/0d80
 [Catalog main used for verification](https://github.com/AKTKN/qec-benchmark-catalog/commit/21c784829d33a489a3ee350652865293ab7d5b14) ·
 [ChromaLift decoder baseline](https://github.com/AKTKN/chromalift/commit/0f5cad3b85dbc2baae233b444f450c1f5a38487e)
 
-From the repository root, an optional preflight-only job prepares the
-campaign offline on its compute node and prints the detected allocation
-and per-point resource plan. Use this mode for each campaign to inspect
-workers, summed models per worker, native scratch, IPC slots, writer capacity,
-and `planning_storage_bytes`. Check the results filesystem and site quota
+The deployment layout sits beneath the repository root.
+
+```text
+cluster/
+├── logs/
+├── param_sweep/
+│   ├── 01-ensemble-small/
+│   ├── 02-ensemble-large/
+│   ├── 03-relift-small/
+│   └── 04-relift-large/
+└── ablation/
+    ├── 05-ablation-a-small/
+    ├── 06-ablation-a-large/
+    ├── 07-ablation-b-small/
+    ├── 08-ablation-b-large/
+    └── 09-tesseract-long-beam/
+```
+
+Each campaign directory holds its scientific YAML, `runtime.yaml`, and
+its PBS script. The job prepares `prepared/benchmark.lock.json` and the
+rest of the bundle beside it. Each profile sets `storage.path` to
+`results` and `checkpoint` to `auto`, so results and checkpoints stay
+in that campaign's `results/` directory.
+
+Create the shared log directory and submit from the repository root.
+ChromaLift keeps stdout and stderr merged and PBS assigns an output filename
+in `cluster/logs/`. Tesseract writes its existing `tesseract-long-beam.o`
+and `tesseract-long-beam.e` files in the same directory. [PBS output paths](https://help.altair.com/2024.1.0/PBS%20Professional/PBSReferenceGuide2024.1.pdf#page=239)
+
+```sh
+mkdir -p cluster/logs
+```
+
+An optional preflight-only ChromaLift job prepares the campaign offline on
+its compute node and prints the detected allocation and per-point resource
+plan. Use this mode for campaigns 01–08 to inspect workers, summed models
+per worker, native scratch, IPC slots, writer capacity, and
+`planning_storage_bytes`. Check the results filesystem and site quota
 against the estimates. Wait for diagnostics to finish before using the
 allocation for production. [Simulator
 preflight](https://github.com/AKTKN/qec-decoder-sim/blob/0d80951699fede01057d6d233b0a6c3f7bb19b82/src/qec_decoder_sim/campaign/execution.py#L83-L125)
 
 ```sh
-qsub -v PREFLIGHT_ONLY=1 benchmarks/parametersweep/01-ensemble-small/run.pbs.sh
+qsub -v PREFLIGHT_ONLY=1 cluster/param_sweep/01-ensemble-small/run.pbs.sh
 ```
 
-Submit the four sweeps first, with at most four jobs active. Each script
-prepares its own lock before starting the run. Use `qstat` for job state
-and check the campaign's `results/points/*/progress.json` files for
-committed counts during the run. PBS writes merged logs in the submission
-directory. The simulator writes a point's `summary.json` when it closes
-the point, reports campaign completion in its final JSON, and saves an
-execution receipt under `results/executions/`.
+Submit the four sweeps first, with at most four jobs active. Use `qstat`
+for job state and check the campaign's `results/points/*/progress.json`
+files for committed counts during the run. The simulator writes a point's
+`summary.json` when it closes the point, reports campaign completion in
+its final JSON, and saves an execution receipt under `results/executions/`.
 
 ```sh
-qsub benchmarks/parametersweep/01-ensemble-small/run.pbs.sh
-qsub benchmarks/parametersweep/02-ensemble-large/run.pbs.sh
-qsub benchmarks/parametersweep/03-relift-small/run.pbs.sh
-qsub benchmarks/parametersweep/04-relift-large/run.pbs.sh
+qsub cluster/param_sweep/01-ensemble-small/run.pbs.sh
+qsub cluster/param_sweep/02-ensemble-large/run.pbs.sh
+qsub cluster/param_sweep/03-relift-small/run.pbs.sh
+qsub cluster/param_sweep/04-relift-large/run.pbs.sh
 qstat
 ```
 
 After the four sweeps complete, submit the four ablation campaigns.
 
 ```sh
-qsub benchmarks/ablation/05-ablation-a-small/run.pbs.sh
-qsub benchmarks/ablation/06-ablation-a-large/run.pbs.sh
-qsub benchmarks/ablation/07-ablation-b-small/run.pbs.sh
-qsub benchmarks/ablation/08-ablation-b-large/run.pbs.sh
+qsub cluster/ablation/05-ablation-a-small/run.pbs.sh
+qsub cluster/ablation/06-ablation-a-large/run.pbs.sh
+qsub cluster/ablation/07-ablation-b-small/run.pbs.sh
+qsub cluster/ablation/08-ablation-b-large/run.pbs.sh
 ```
 
-Each campaign has its own `results/` directory and its prepared artifacts
-live alongside `work/<PBS_JOBID>/benchmark.lock.json`. To use a finished
-preflight's lock or resume a stopped job, pass the prior job ID for the
-same campaign. Keep its entire work bundle and the original results
-directory, and wait for the prior job to exit before restarting. The
-script checks the campaign YAML digest and the simulator verifies the
-lock's inputs and implementation. The run resumes from compatible
-committed prefixes in that campaign's results directory. If the previous
-job was interrupted before lock preparation completed, submit normally to
-prepare a fresh bundle. [Lock
-verification](https://github.com/AKTKN/qec-decoder-sim/blob/0d80951699fede01057d6d233b0a6c3f7bb19b82/src/qec_decoder_sim/campaign/lock.py#L312-L357)
+Submit the Tesseract reference when a slot is available.
 
 ```sh
-qsub -v REUSE_LOCK_JOB_ID=12345.server benchmarks/parametersweep/01-ensemble-small/run.pbs.sh
+qsub cluster/ablation/09-tesseract-long-beam/run.pbs
 ```
 
-Replace `12345.server` with the job ID returned by PBS. Add
-`PREFLIGHT_ONLY=1` to the comma-separated `-v` assignments to inspect
-an existing lock and checkpoint without running the campaign. Submission
-uses shell commands and `qsub`. Preparation, preflight, and decoding
-execute inside the PBS jobs.
+### Resuming campaigns
+
+Repeat the same `qsub` command after the previous job exits. Each script
+serializes preparation with a per-campaign file lock and reuses the
+existing `prepared/benchmark.lock.json`, including one from a finished
+preflight. ChromaLift checks the scientific YAML digest and the simulator
+verifies each lock's inputs and implementation. Tesseract can also reuse
+its existing prepared bundles through the simulator's verification. The run
+resumes from compatible committed prefixes in that campaign's results directory.
+Set `PREFLIGHT_ONLY=1` for a ChromaLift preflight on an existing lock and
+checkpoint. [Lock
+verification](https://github.com/AKTKN/qec-decoder-sim/blob/0d80951699fede01057d6d233b0a6c3f7bb19b82/src/qec_decoder_sim/campaign/lock.py#L312-L357)
+
+To resume a run created under the previous layout, keep the original
+prepared bundle and results in place. Copy the new runtime profile to
+`runtime.resume.yaml` and edit only `storage.path` to the absolute
+path of the existing results directory. Copy the PBS script to
+`run.resume.pbs.sh` and set its paths explicitly. For example, these
+assignments resume the small ensemble campaign.
+
+```bash
+RUNTIME_FILE="cluster/param_sweep/01-ensemble-small/runtime.resume.yaml"
+LOCK_FILE="/absolute/path/to/existing/lock-bundle/benchmark.lock.json"
+```
+
+Keep the existing checksum alongside its ChromaLift lock. The script
+accepts that receipt when the configuration bytes match, even if the receipt
+records the old path. The `REUSE_LOCK_JOB_ID` option now directs old
+submissions to the explicit-path resume procedure. Submit the copy from the
+repository root.
+
+```sh
+qsub cluster/param_sweep/01-ensemble-small/run.resume.pbs.sh
+```
+
+Submission uses shell commands and `qsub`. Preparation, preflight, and
+decoding execute inside the PBS jobs.
 
 ## Results and storage
 
@@ -177,8 +234,8 @@ endpoint counts and their own denominators. [Summary and metric
 implementation](https://github.com/AKTKN/qec-decoder-sim/blob/0d80951699fede01057d6d233b0a6c3f7bb19b82/src/qec_decoder_sim/benchmark/dataset/reader.py)
 
 ```sh
-qec-benchmark summarize benchmarks/parametersweep/01-ensemble-small/results \
-    --output benchmarks/parametersweep/01-ensemble-small/results/summary.csv
+qec-benchmark summarize cluster/param_sweep/01-ensemble-small/results \
+    --output cluster/param_sweep/01-ensemble-small/results/summary.csv
 ```
 
 Use the simulator's dataset reader to stream committed shot rows.

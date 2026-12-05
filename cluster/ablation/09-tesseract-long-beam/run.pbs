@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+#PBS -N tesseract-long-beam
+#PBS -l select=1:ncpus=96:mem=350gb
+#PBS -o cluster/logs/tesseract-long-beam.o
+#PBS -e cluster/logs/tesseract-long-beam.e
+
+set -eo pipefail
+
+: "${PBS_O_WORKDIR:?submit from the ChromaLift repository root}"
+cd "$PBS_O_WORKDIR"
+ulimit -s unlimited
+source activate qec-decoder-sim
+
+export OMP_NUM_THREADS=1
+export OPENBLAS_NUM_THREADS=1
+export MKL_NUM_THREADS=1
+export RAYON_NUM_THREADS=1
+
+CONFIG_FILE="cluster/ablation/09-tesseract-long-beam/config.yaml"
+RUNTIME_FILE="cluster/ablation/09-tesseract-long-beam/runtime.yaml"
+LOCK_FILE="cluster/ablation/09-tesseract-long-beam/prepared/benchmark.lock.json"
+
+prepared_dir=$(dirname "$LOCK_FILE")
+mkdir -p "$prepared_dir"
+(
+    flock 9
+    if [[ ! -f "$LOCK_FILE" ]]; then
+        qec-benchmark prepare "$CONFIG_FILE" --output "$LOCK_FILE" --offline
+    fi
+) 9>>"$prepared_dir/.prepare.lock"
+
+exec qec-benchmark run --lock "$LOCK_FILE" --runtime "$RUNTIME_FILE"
