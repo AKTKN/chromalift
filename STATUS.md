@@ -68,3 +68,17 @@ Phase 09 was verified on public `main` at 19:44 JST on 2026-12-04. [Optimized im
 ## Blockers / deviations
 
 The simulator authority rule was required to make the Lee recipe usable in the full color-coordinate view. The public bootstrap push precedes Phase 01 per the user's publication order. [Catalog decision](docs/decisions/0001-catalog-color-authority.md)
+
+## Direct PBS Apptainer migration
+
+The sweep, ablation, Tesseract and Lee reproduction templates use the shared
+Apptainer environment and explicit allocation-matched runtime profiles. The
+scientific settings, prepared identities and durable results are preserved.
+
+The isolated wheel built from the integration staged tree passed 177 local
+Python and Lee integration tests. Six optional pinned-checkout checks
+skipped because the source checkout was not supplied to that test run.
+The deployed cluster files matched the migration manifest. The active Conda
+job retains its historical script and runtime. See the
+[campaign guide](benchmarks/README.md) and
+[Lee reproduction guide](reproduction/lee_cmwpm/README.md).

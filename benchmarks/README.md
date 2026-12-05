@@ -97,18 +97,26 @@ implementation](https://github.com/AKTKN/qec-decoder-sim/blob/0d80951699fede0105
 
 ## PBS execution
 
-Use the existing `qec-decoder-sim` Conda environment on the compute nodes,
-with ChromaLift from this checkout and the verified main-branch simulator
-and catalog revisions installed. Preserve the same native implementation,
-sampler and dependency builds when resuming across nodes. The PBS scripts
-request one node with 96 CPUs and `mem=350gb`. They limit native libraries
-to one thread per worker. The runtime plans tasks, IPC and worker admission
-from the allocation with a native decoder microbatch of 32. [Simulator
+Install ChromaLift, the simulator and the catalog in the shared Apptainer
+virtual environment on a compute node before submitting these jobs. Case 09
+also uses the official `tesseract-decoder==0.1.1.dev20261117025421` wheel
+and its `DetectorOrderMethod.Index` API. The PBS scripts use
+`${QEC_EXEC:-$HOME/containers/qec-decoder/bin/qec-exec}` for preparation,
+preflight and decoding. [Shared environment setup](https://github.com/AKTKN/qec-decoder-sim/blob/main/docs/development/package_first/PBS.md)
+
+Each job requests one node with 96 CPUs and `mem=350gb`. Its local runtime
+sets `execution.cpus: 96`, including the coordinator, and
+`execution.memory_limit: 350GiB`. The helper limits native thread pools to
+one thread and the simulator checks the CPU affinity and memory visible
+inside the container. The runtime admits workers and sizes IPC for the
+available headroom while keeping the decoder microbatch at 32 shots. For a
+different allocation, use a separate runtime with matching CPU and memory
+settings and preserve relative storage paths. [Simulator
 main used for verification](https://github.com/AKTKN/qec-decoder-sim/commit/0d80951699fede01057d6d233b0a6c3f7bb19b82) ·
 [Catalog main used for verification](https://github.com/AKTKN/qec-benchmark-catalog/commit/21c784829d33a489a3ee350652865293ab7d5b14) ·
 [ChromaLift decoder baseline](https://github.com/AKTKN/chromalift/commit/0f5cad3b85dbc2baae233b444f450c1f5a38487e)
 
-The experiment files live in `benchmarks/`. On the cluster machine, manually
+The experiment files live in `benchmarks/`. For a fresh site deployment,
 copy the campaign files from `benchmarks/parametersweep/` to
 `cluster/param_sweep/` and from `benchmarks/ablation/` to `cluster/ablation/`.
 Preserve the individual campaign directory names. Git ignores `cluster/`,
@@ -131,10 +139,16 @@ cluster/
 ```
 
 Each campaign directory holds its scientific YAML, `runtime.yaml`, and
-its PBS script. The job prepares `prepared/benchmark.lock.json` and the
+its PBS script. The job prepares `prepared/apptainer/benchmark.lock.json` and the
 rest of the bundle beside it. Each profile sets `storage.path` to
 `results` and `checkpoint` to `auto`, so results and checkpoints stay
-in that campaign's `results/` directory.
+in that campaign's `results/` directory. With the default storage profile,
+the writer stages segment files in the durable point directory. A site
+with verified writable node-local space can bind that directory and set
+`storage.scratch` in a job-specific runtime.
+At the live site, submit `cluster/param_sweep/01-ensemble-small/run.apptainer.pbs.sh`.
+It reads `runtime.apptainer.yaml` in the same directory. The previously submitted
+job has its original launcher and profile.
 
 Create the shared log directory and submit from the repository root.
 ChromaLift keeps stdout and stderr merged and PBS assigns an output filename
@@ -145,9 +159,9 @@ and `tesseract-long-beam.e` files in the same directory. [PBS output paths](http
 mkdir -p cluster/logs
 ```
 
-An optional preflight-only ChromaLift job prepares the campaign offline on
+An optional preflight-only job prepares the campaign offline on
 its compute node and prints the detected allocation and per-point resource
-plan. Use this mode for campaigns 01–08 to inspect workers, summed models
+plan. Use this mode for campaigns 01–09 to inspect workers, summed models
 per worker, native scratch, IPC slots, writer capacity, and
 `planning_storage_bytes`. Check the results filesystem and site quota
 against the estimates. Wait for diagnostics to finish before using the
@@ -191,13 +205,15 @@ qsub cluster/ablation/09-tesseract-long-beam/run.pbs
 
 Repeat the same `qsub` command after the previous job exits. Each script
 serializes preparation with a per-campaign file lock and reuses the
-existing `prepared/benchmark.lock.json`, including one from a finished
-preflight. ChromaLift checks the scientific YAML digest and the simulator
-verifies each lock's inputs and implementation. Tesseract can also reuse
-its existing prepared bundles through the simulator's verification. The run
-resumes from compatible committed prefixes in that campaign's results directory.
-Set `PREFLIGHT_ONLY=1` for a ChromaLift preflight on an existing lock and
-checkpoint. [Lock
+existing `prepared/apptainer/benchmark.lock.json`, including one from a
+finished preflight. ChromaLift checks the scientific YAML digest and the
+simulator verifies each lock's inputs and implementation. The run resumes
+from compatible committed prefixes in the campaign's results directory.
+If an installed implementation changes, set `LOCK_FILE` to a fresh
+preparation directory and keep the prior bundle and results. A different
+decoder binary or sampler fingerprint can create new case or sample
+identities even with the same version string. Set `PREFLIGHT_ONLY=1` for a
+preflight on an existing lock and checkpoint. [Lock
 verification](https://github.com/AKTKN/qec-decoder-sim/blob/0d80951699fede01057d6d233b0a6c3f7bb19b82/src/qec_decoder_sim/campaign/lock.py#L312-L357)
 
 To resume a run created under the previous layout, keep the original
@@ -222,14 +238,16 @@ repository root.
 qsub cluster/param_sweep/01-ensemble-small/run.resume.pbs.sh
 ```
 
-Submission uses shell commands and `qsub`. Preparation, preflight, and
-decoding execute inside the PBS jobs.
+Submission uses host `qsub`. The documented generated-script dry run uses
+a separate host Python environment. The direct PBS scripts above use the
+shared container and their local runtime profiles. [Generated-script example](../docs/INTEGRATION.md#campaign-configuration)
 
 ## Results and storage
 
-On a compute node with the simulator environment active, export a
-campaign summary from its committed checkpoint. The summary has separate
-X and Z counts and both the analysis confidence interval and the Wilson
+On a compute node, use the shared Apptainer environment to verify the
+dataset and export a campaign summary from its committed checkpoint. The
+summary has separate X and Z counts and both the analysis confidence
+interval and the Wilson
 stopping interval. It uses `logical_bit_parity_per_round` and the Lee
 campaign's 95% Clopper–Pearson display intervals. Compute the Lee plot's
 combined per-round estimate as `(L_X/N_X + L_Z/N_Z) / T` from the two
@@ -237,7 +255,9 @@ endpoint counts and their own denominators. [Summary and metric
 implementation](https://github.com/AKTKN/qec-decoder-sim/blob/0d80951699fede01057d6d233b0a6c3f7bb19b82/src/qec_decoder_sim/benchmark/dataset/reader.py)
 
 ```sh
-qec-benchmark summarize cluster/param_sweep/01-ensemble-small/results \
+QEC_EXEC=${QEC_EXEC:-$HOME/containers/qec-decoder/bin/qec-exec}
+"$QEC_EXEC" qec-benchmark verify cluster/param_sweep/01-ensemble-small/results
+"$QEC_EXEC" qec-benchmark summarize cluster/param_sweep/01-ensemble-small/results \
     --output cluster/param_sweep/01-ensemble-small/results/summary.csv
 ```
 

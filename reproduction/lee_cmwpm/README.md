@@ -9,22 +9,33 @@ own seed. The matched-input oracle uses common detector rows in a separate test.
 
 ## Installation
 
-In the ChromaLift checkout, install the reference command and its Python
-dependencies into the active environment.
+For the PBS workflow, install the reference command, simulator and catalog
+from their checkouts into the shared Apptainer environment on a compute
+node. Run this setup independently of the experiment jobs.
 
 ```sh
-python -m pip install '.[reproduction]'
+QEC_EXEC=${QEC_EXEC:-$HOME/containers/qec-decoder/bin/qec-exec}
+"$QEC_EXEC" python -m pip install "$HOME/research/chromalift[reproduction]"
+"$QEC_EXEC" python -m pip install "$HOME/research/qec-decoder-sim[benchmark]"
+"$QEC_EXEC" python -m pip install "$HOME/research/qec-benchmark-catalog"
+"$QEC_EXEC" python -m pip check
 ```
 
 The extra pins official `color-code-stim==1.1.1` and `pymatching==2.4.0`.
 Upstream imports CairoSVG, which needs the system Cairo shared library
-(`libcairo2` on Debian and Ubuntu). The reference and comparison commands
-can run with the catalog and simulator absent. The comparison uses the
-Python standard library. Native-only installations can use `pip install .`.
-[Official Lee distribution](https://pypi.org/project/color-code-stim/1.1.1/) · [Stock PyMatching](https://pypi.org/project/PyMatching/2.4.0/)
+inside the execution environment (`libcairo2` on Debian and Ubuntu). The
+reference and comparison commands can run with the catalog and simulator
+absent. The comparison uses the Python standard library. Native-only
+installations can use `pip install .`.
+[Shared environment setup](https://github.com/AKTKN/qec-decoder-sim/blob/main/docs/development/package_first/PBS.md) · [Official Lee distribution](https://pypi.org/project/color-code-stim/1.1.1/) · [Stock PyMatching](https://pypi.org/project/PyMatching/2.4.0/)
 
-For A0, use the existing catalog and simulator or install the tested branch
-revisions separately.
+### Historical pilot environment
+
+The historical A0 pilot used catalog `21c7848` and simulator `49453a4`.
+Keep its original environment and prepared inputs when reproducing the
+recorded run. The original setup pinned these revisions in the pilot
+environment. Prepare a fresh bundle for a changed sampler or decoder
+implementation. [Pinned catalog](https://github.com/AKTKN/qec-benchmark-catalog/commit/21c784829d33a489a3ee350652865293ab7d5b14) · [Pinned simulator](https://github.com/AKTKN/qec-decoder-sim/commit/49453a4720eb311b76c665827cdf42bbd76dac6d) · [Pilot evidence](../../docs/evidence/lee-reproduction.md)
 
 ```sh
 python -m pip install \
@@ -32,18 +43,14 @@ python -m pip install \
   'qec-decoder-sim[benchmark] @ git+https://github.com/AKTKN/qec-decoder-sim.git@49453a4720eb311b76c665827cdf42bbd76dac6d'
 ```
 
-Both revisions are available on `codex/chromalift-bootstrap`. The inspected
-catalog `main` at `06f02b2` lacks the tri-optimal recipe, and the inspected
-simulator `main` at `fbc1f65` lacks the recipe's full-view annotation rule.
-[Pinned catalog](https://github.com/AKTKN/qec-benchmark-catalog/commit/21c784829d33a489a3ee350652865293ab7d5b14) · [Pinned simulator](https://github.com/AKTKN/qec-decoder-sim/commit/49453a4720eb311b76c665827cdf42bbd76dac6d)
-
 ## Points and launch
 
-From an experiment workspace, generate 20 fresh distance/noise directories with
-one reference YAML, one schema 4 campaign YAML and one runtime YAML each.
+From a compute node, generate 20 fresh distance/noise directories in an
+experiment workspace. Each has one reference YAML, one schema 4 campaign
+YAML and one runtime YAML.
 
 ```sh
-python /path/to/chromalift/reproduction/lee_cmwpm/generate_configs.py configs
+"$QEC_EXEC" python -I "$HOME/research/chromalift/reproduction/lee_cmwpm/generate_configs.py" configs
 ```
 
 Both configurations cover X and Z memory, giving 40 physical/basis points
@@ -55,20 +62,24 @@ superdense circuits, comparative decoding and predecoding are disabled.
 Both detector bases enter the A0 adapter. The `p=0.005` point is above the
 reported circuit-noise threshold of about 0.0046. [Lee, Li and Bartlett, Quantum 9, 1609](https://doi.org/10.22331/q-2025-01-27-1609)
 
-For a local smoke test, reduce both `max_shots` values and the runtime `cpus`
-before running the commands. Delete `max_errors` from the simulator YAML
-and delete it or set it to `null` on the reference side for fixed-shot runs.
+For a bounded smoke test, make fresh copies of the point configurations,
+reduce both `max_shots` values and set the runtime `cpus` and
+`memory_limit` to fit the small PBS allocation. Delete `max_errors`
+from the simulator YAML and delete it or set it to `null` on the reference
+side for fixed-shot runs.
 
 ```sh
 point=configs/d7_p0p001
-chromalift-lee-reference --config "$point/lee_reference.yaml" \
+"$QEC_EXEC" chromalift-lee-reference --config "$point/lee_reference.yaml" \
   --output "$point/results/lee_counts.csv" --workers 2
-qec-benchmark prepare "$point/chromalift_a0.v4.yaml" \
+"$QEC_EXEC" qec-benchmark prepare "$point/chromalift_a0.v4.yaml" \
   --output "$point/work/benchmark.lock.json" --offline
-qec-benchmark run --lock "$point/work/benchmark.lock.json" --runtime "$point/runtime.yaml"
-qec-benchmark summarize "$point/results/chromalift_a0" \
+"$QEC_EXEC" qec-benchmark preflight --lock "$point/work/benchmark.lock.json" --runtime "$point/runtime.yaml"
+"$QEC_EXEC" qec-benchmark run --lock "$point/work/benchmark.lock.json" --runtime "$point/runtime.yaml"
+"$QEC_EXEC" qec-benchmark verify "$point/results/chromalift_a0"
+"$QEC_EXEC" qec-benchmark summarize "$point/results/chromalift_a0" \
   --decoder chromalift_a0_lee_shared --output "$point/results/a0_counts.csv"
-chromalift-compare-reference --reference "$point/results/lee_counts.csv" \
+"$QEC_EXEC" chromalift-compare-reference --reference "$point/results/lee_counts.csv" \
   --simulator "$point/results/a0_counts.csv" --output "$point/results/comparison.csv"
 ```
 
@@ -76,19 +87,40 @@ The tools also support `python -m chromalift_reproduction.lee_reference` and
 `python -m chromalift_reproduction.compare`. The comparison accepts multiple
 input CSVs on each side, with one row per physical/basis key.
 
-For cluster runs, copy the [PBS scripts](templates/) and edit their job names,
-log paths, Conda environment and `POINT_DIR`. Add a `host` constraint to the
-`select` line only when required by the allocation. Create `cluster/logs/`
-in the submission workspace before submitting. PBS opens the log files
-there. The runtime storage path is relative to `runtime.yaml`, so each
-generated directory has its own dataset. Set the CPU and memory settings
-for the selected node, and use distinct destinations and log names for jobs
-that run concurrently. The scripts request up to 96 CPUs and limit native
-thread pools to one thread. Use fewer Lee workers if memory is limited. Each
-worker owns its upstream `ColorCode` and one batch at a time. Lee's upstream
-decoder allocates dense batch-correction arrays, so the reference template
-starts at 1,024 shots per batch. The simulator
-uses its local scheduler with generic memory admission inside the PBS job.
+For per-point jobs, copy the PBS scripts into the submission workspace.
+Set distinct job names and log paths for concurrent runs, and select a
+generated point with `POINT_DIR`. Create `cluster/logs/` before invoking
+host `qsub`. The simulator keeps results relative to the point's
+`runtime.yaml` and prepares a separate bundle under its PBS job ID.
+[PBS scripts](templates/)
+
+```sh
+mkdir -p cluster/logs
+qsub -v POINT_DIR=configs/d7_p0p001 run_chromalift.pbs.sh
+qsub -v POINT_DIR=configs/d7_p0p001 run_lee_reference.pbs.sh
+qstat
+```
+
+The deployed all-points launchers use `cluster/lee_cmwpm/` and are
+submitted from the ChromaLift checkout. The A0 launcher uses
+`work/$PBS_JOBID/benchmark.lock.json` and the reference writes
+`cluster/lee_cmwpm/results/lee_counts.csv`.
+
+```sh
+mkdir -p cluster/logs
+qsub cluster/lee_cmwpm/run_chromalift.pbs.sh
+qsub cluster/lee_cmwpm/run_lee_reference.pbs.sh
+```
+
+Both scripts explicitly request one node with 96 CPUs and `mem=350gb`,
+matching the established site's Lee allocations. The A0 runtime uses
+`execution.cpus: 96` and `execution.memory_limit: 350GiB`, with the local
+scheduler checking memory and CPU availability inside the container.
+The independent reference command takes `WORKERS` as a worker count and
+defaults to 96. Use fewer workers if memory is limited. Each worker
+owns its upstream `ColorCode` and one batch at a time. The reference
+template uses 1,024 shots per batch because Lee's upstream decoder
+allocates dense batch-correction arrays.
 
 ## Counts and interpretation
 

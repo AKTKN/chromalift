@@ -4,7 +4,7 @@ storage:
   checkpoint: auto
 execution:
   cpus: 96
-  memory_limit: auto
+  memory_limit: 350GiB
   tuning:
     task_shots: 4096
 scheduler:

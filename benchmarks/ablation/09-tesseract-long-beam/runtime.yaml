@@ -6,7 +6,7 @@ storage:
 
 execution:
   cpus: 96
-  memory_limit: auto
+  memory_limit: 350GiB
 
   tuning:
     decoder_microbatch_shots: 32

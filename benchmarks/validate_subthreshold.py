@@ -200,7 +200,11 @@ def campaign_cases(directory: Path) -> dict[Case, tuple[str, str]]:
         raise ValueError(f"{directory.name} has unexpected analysis metrics")
     if (
         runtime.execution
-        != ExecutionSpec(cpus=96, tuning=ExecutionTuning(decoder_microbatch_shots=32))
+        != ExecutionSpec(
+            cpus=96,
+            memory_limit=350 * 1024**3,
+            tuning=ExecutionTuning(decoder_microbatch_shots=32),
+        )
         or runtime.storage != StorageSpec(directory / "results")
         or runtime.scheduler.kind != "local"
         or runtime.logging.level != "summary"

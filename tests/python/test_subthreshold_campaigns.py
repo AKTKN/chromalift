@@ -1,7 +1,6 @@
 """Coverage and bounded native checks for the subthreshold campaigns."""
 
 import math
-import os
 import shutil
 import subprocess
 import sys
@@ -155,7 +154,7 @@ def test_runtime_and_pbs_paths(simulator_spec, name):
     assert runtime.storage.path == folder / "results"
     assert runtime.storage.checkpoint_interval is None
     assert runtime.scheduler.kind == "local" and runtime.logging.level == "summary"
-    assert runtime.execution.cpus == 96 and runtime.execution.memory_limit is None
+    assert runtime.execution.cpus == 96 and runtime.execution.memory_limit == 350 * 1024**3
     assert runtime.execution.tuning.decoder_microbatch_shots == 32
     assert runtime.execution.tuning.task_shots is runtime.execution.tuning.ipc_buffer_bytes is None
     script = folder / ("run.pbs" if reference else "run.pbs.sh")
@@ -165,8 +164,8 @@ def test_runtime_and_pbs_paths(simulator_spec, name):
     assert "#PBS -l select=1:ncpus=96:mem=350gb" in contents
     prefix = _deployment_dir(name)
     assert f'CONFIG_FILE="{prefix / config.name}"' in lines
-    assert f'RUNTIME_FILE="{prefix / "runtime.yaml"}"' in lines
-    assert f'LOCK_FILE="{prefix / "prepared/benchmark.lock.json"}"' in lines
+    assert f'RUNTIME_FILE="${{RUNTIME_FILE:-{prefix / "runtime.yaml"}}}"' in lines
+    assert f'LOCK_FILE="${{LOCK_FILE:-{prefix / "prepared/apptainer/benchmark.lock.json"}}}"' in lines
     assert 'cd "$PBS_O_WORKDIR"' in lines
     assert "benchmarks/parametersweep/" not in contents
     assert "benchmarks/ablation/" not in contents
@@ -193,13 +192,18 @@ def test_pbs_prepares_once_and_reruns_from_same_lock(tmp_path, monkeypatch, name
     for filename in (config_name, "runtime.yaml", script_name):
         shutil.copy2(source / filename, campaign)
 
-    bin_dir = tmp_path / "bin"
+    bin_dir = tmp_path / "test commands"
     bin_dir.mkdir()
-    (bin_dir / "activate").write_text('test "$1" = qec-decoder-sim\n')
-    benchmark = bin_dir / "qec-benchmark"
-    benchmark.write_text(
+    qec_exec = bin_dir / "qec-exec"
+    qec_exec.write_text(
         r"""#!/usr/bin/env bash
 set -eu
+if [[ "$1" == --check-pbs ]]; then
+    [[ "$2" == 96 && "$3" == 350 ]]
+    exit
+fi
+[[ "$1" == qec-benchmark ]]
+shift
 printf '%s\n' "$*" >> "$PBS_TEST_CALLS"
 case "$1" in
     prepare)
@@ -213,31 +217,36 @@ case "$1" in
 esac
 """
     )
-    benchmark.chmod(0o755)
+    qec_exec.chmod(0o755)
     calls = tmp_path / "calls"
-    monkeypatch.setenv("PATH", str(bin_dir), prepend=os.pathsep)
+    monkeypatch.setenv("QEC_EXEC", str(qec_exec))
     monkeypatch.setenv("PBS_TEST_CALLS", str(calls))
     monkeypatch.setenv("PBS_O_WORKDIR", str(repo))
     monkeypatch.setenv("PBS_JOBID", "111.test")
     monkeypatch.delenv("REUSE_LOCK_JOB_ID", raising=False)
-    monkeypatch.delenv("PREFLIGHT_ONLY", raising=False)
-    if not reference:
-        monkeypatch.setenv("PREFLIGHT_ONLY", "1")
+    monkeypatch.delenv("RUNTIME_FILE", raising=False)
+    monkeypatch.delenv("LOCK_FILE", raising=False)
+    monkeypatch.setenv("PREFLIGHT_ONLY", "1")
     command = ["bash", campaign / script_name]
+
+    historical_lock = campaign / "prepared/benchmark.lock.json"
+    historical_lock.parent.mkdir()
+    historical_lock.write_text("historical implementation\n")
+
     subprocess.run(command, cwd=tmp_path, check=True)
     monkeypatch.setenv("PBS_JOBID", "112.test")
     monkeypatch.delenv("PREFLIGHT_ONLY", raising=False)
     subprocess.run(command, cwd=tmp_path, check=True)
 
-    lock = prefix / "prepared/benchmark.lock.json"
-    prepared_mode = "run" if reference else "preflight"
+    lock = prefix / "prepared/apptainer/benchmark.lock.json"
     run_args = f"--lock {lock} --runtime {prefix / 'runtime.yaml'}"
     expected_calls = [
         f"prepare {prefix / config_name} --output {lock} --offline",
-        f"{prepared_mode} {run_args}",
+        f"preflight {run_args}",
         f"run {run_args}",
     ]
     assert calls.read_text().splitlines() == expected_calls
+    assert historical_lock.read_text() == "historical implementation\n"
     if not reference:
         config = campaign / config_name
         config.write_bytes(config.read_bytes() + b"\n# changed since preparation\n")

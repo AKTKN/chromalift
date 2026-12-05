@@ -4,29 +4,20 @@
 #PBS -j oe
 #PBS -o cluster/logs/
 
-set -eo pipefail
+set -euo pipefail
 : "${PBS_O_WORKDIR:?submit from the ChromaLift repository root}"
 : "${PBS_JOBID:?run this launcher with qsub}"
 cd "$PBS_O_WORKDIR"
 ulimit -s unlimited
-source activate qec-decoder-sim
-set -u
-
-unset PYTHONPATH
-export PYTHONNOUSERSITE=1
-export OMP_NUM_THREADS=1
-export OPENBLAS_NUM_THREADS=1
-export MKL_NUM_THREADS=1
-export NUMEXPR_NUM_THREADS=1
-export VECLIB_MAXIMUM_THREADS=1
-export RAYON_NUM_THREADS=1
+QEC_EXEC="${QEC_EXEC:-$HOME/containers/qec-decoder/bin/qec-exec}"
+"$QEC_EXEC" --check-pbs 96 350
 
 CONFIG_FILE="cluster/param_sweep/03-relift-small/experiment.v4.yaml"
-RUNTIME_FILE="cluster/param_sweep/03-relift-small/runtime.yaml"
-LOCK_FILE="cluster/param_sweep/03-relift-small/prepared/benchmark.lock.json"
+RUNTIME_FILE="${RUNTIME_FILE:-cluster/param_sweep/03-relift-small/runtime.yaml}"
+LOCK_FILE="${LOCK_FILE:-cluster/param_sweep/03-relift-small/prepared/apptainer/benchmark.lock.json}"
 
 if [[ -n "${REUSE_LOCK_JOB_ID:-}" ]]; then
-    printf '%s\n' 'Prepared locks are reused automatically. To resume an older job, set LOCK_FILE and RUNTIME_FILE to its retained paths in a copy of this launcher.' >&2
+    printf '%s\n' 'Prepared locks are reused automatically. To resume an older job, set LOCK_FILE and RUNTIME_FILE to its retained paths and use the matching implementation.' >&2
     exit 2
 fi
 
@@ -37,7 +28,7 @@ mkdir -p "$prepared_dir"
     config_receipt="$prepared_dir/experiment.sha256"
     if [[ ! -f "$LOCK_FILE" ]]; then
         sha256sum "$CONFIG_FILE" > "$config_receipt"
-        qec-benchmark prepare "$CONFIG_FILE" --output "$LOCK_FILE" --offline
+        "$QEC_EXEC" qec-benchmark prepare "$CONFIG_FILE" --output "$LOCK_FILE" --offline
     fi
 
     # Compare contents so a retained receipt can still name the old config path.
@@ -53,6 +44,6 @@ mkdir -p "$prepared_dir"
 ) 9>>"$prepared_dir/.prepare.lock"
 
 if [[ "${PREFLIGHT_ONLY:-0}" == 1 ]]; then
-    exec qec-benchmark preflight --lock "$LOCK_FILE" --runtime "$RUNTIME_FILE"
+    exec "$QEC_EXEC" qec-benchmark preflight --lock "$LOCK_FILE" --runtime "$RUNTIME_FILE"
 fi
-exec qec-benchmark run --lock "$LOCK_FILE" --runtime "$RUNTIME_FILE"
+exec "$QEC_EXEC" qec-benchmark run --lock "$LOCK_FILE" --runtime "$RUNTIME_FILE"
