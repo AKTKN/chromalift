@@ -1,0 +1,17 @@
+schema_version: 1
+
+storage:
+  path: results
+  checkpoint: auto
+
+execution:
+  cpus: 96
+  memory_limit: auto
+  tuning:
+    decoder_microbatch_shots: 32
+
+logging:
+  level: summary
+
+scheduler:
+  kind: local

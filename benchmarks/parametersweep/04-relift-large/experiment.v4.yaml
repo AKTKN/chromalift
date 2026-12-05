@@ -1,0 +1,157 @@
+schema_version: 4
+
+experiment:
+  name: 04-relift-large
+
+sources:
+  - id: ensemble_reference_p
+    kind: catalog
+    recipe: color/666/color-code-stim-tri-optimal
+    points:
+      - {distance: 13, rounds: 52}
+    sweep:
+      p: [0.0008, 0.001]
+      memory_basis: [X, Z]
+  - id: relift_reference_p
+    kind: catalog
+    recipe: color/666/color-code-stim-tri-optimal
+    points:
+      - {distance: 13, rounds: 52}
+    sweep:
+      p: [0.002]
+      memory_basis: [X, Z]
+
+decoders:
+  - id: a1
+    adapter: chromalift.integrations.qec_decoder_sim:create_decoder
+    sources: [relift_reference_p]
+    views: [full]
+    randomness:
+      policy: chromalift-sample-set-shot-v1
+      rng_stream_id: chromalift-subthreshold-v1
+    parameters:
+      support_policy: strict
+      ensemble_size: 1
+      perturbation_alpha: 0.0
+      perturbation_seed: 0
+      beam_width: 32
+      relift_depth: 0
+      final_score: css_base
+      color_selection: independent
+      correlation_rounds: 0
+      correlation_beam_width: 4
+      conditional_relift_depth: 0
+      early_stopping: true
+  - id: relift-k1
+    adapter: chromalift.integrations.qec_decoder_sim:create_decoder
+    sources: [ensemble_reference_p, relift_reference_p]
+    views: [full]
+    randomness:
+      policy: chromalift-sample-set-shot-v1
+      rng_stream_id: chromalift-subthreshold-v1
+    parameters:
+      support_policy: strict
+      ensemble_size: 1
+      perturbation_alpha: 0.0
+      perturbation_seed: 0
+      beam_width: 32
+      relift_depth: 1
+      final_score: css_base
+      color_selection: independent
+      correlation_rounds: 0
+      correlation_beam_width: 4
+      conditional_relift_depth: 0
+      early_stopping: true
+  - id: a3-k2
+    adapter: chromalift.integrations.qec_decoder_sim:create_decoder
+    sources: [ensemble_reference_p, relift_reference_p]
+    views: [full]
+    randomness:
+      policy: chromalift-sample-set-shot-v1
+      rng_stream_id: chromalift-subthreshold-v1
+    parameters:
+      support_policy: strict
+      ensemble_size: 1
+      perturbation_alpha: 0.0
+      perturbation_seed: 0
+      beam_width: 32
+      relift_depth: 2
+      final_score: css_base
+      color_selection: independent
+      correlation_rounds: 0
+      correlation_beam_width: 4
+      conditional_relift_depth: 0
+      early_stopping: true
+  - id: relift-k3
+    adapter: chromalift.integrations.qec_decoder_sim:create_decoder
+    sources: [ensemble_reference_p, relift_reference_p]
+    views: [full]
+    randomness:
+      policy: chromalift-sample-set-shot-v1
+      rng_stream_id: chromalift-subthreshold-v1
+    parameters:
+      support_policy: strict
+      ensemble_size: 1
+      perturbation_alpha: 0.0
+      perturbation_seed: 0
+      beam_width: 32
+      relift_depth: 3
+      final_score: css_base
+      color_selection: independent
+      correlation_rounds: 0
+      correlation_beam_width: 4
+      conditional_relift_depth: 0
+      early_stopping: true
+  - id: a3-k4
+    adapter: chromalift.integrations.qec_decoder_sim:create_decoder
+    sources: [ensemble_reference_p, relift_reference_p]
+    views: [full]
+    randomness:
+      policy: chromalift-sample-set-shot-v1
+      rng_stream_id: chromalift-subthreshold-v1
+    parameters:
+      support_policy: strict
+      ensemble_size: 1
+      perturbation_alpha: 0.0
+      perturbation_seed: 0
+      beam_width: 32
+      relift_depth: 4
+      final_score: css_base
+      color_selection: independent
+      correlation_rounds: 0
+      correlation_beam_width: 4
+      conditional_relift_depth: 0
+      early_stopping: true
+  - id: relift-k5
+    adapter: chromalift.integrations.qec_decoder_sim:create_decoder
+    sources: [ensemble_reference_p, relift_reference_p]
+    views: [full]
+    randomness:
+      policy: chromalift-sample-set-shot-v1
+      rng_stream_id: chromalift-subthreshold-v1
+    parameters:
+      support_policy: strict
+      ensemble_size: 1
+      perturbation_alpha: 0.0
+      perturbation_seed: 0
+      beam_width: 32
+      relift_depth: 5
+      final_score: css_base
+      color_selection: independent
+      correlation_rounds: 0
+      correlation_beam_width: 4
+      conditional_relift_depth: 0
+      early_stopping: true
+
+sampling:
+  root_seed: 840173
+  max_shots: 100000000
+  max_errors: 1600
+  target_relative_ci_half_width: 0.05
+  confidence_level: 0.95
+  error_metric: logical_mismatch
+
+analysis:
+  metrics:
+    ensemble_reference_p: logical_bit_parity_per_round
+    relift_reference_p: logical_bit_parity_per_round

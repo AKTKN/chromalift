@@ -24,6 +24,14 @@ and editable PBS templates passed the matched-input oracle and local
 fixed-shot pilots. Production grid execution is pending on the user's
 cluster. [Verification evidence](docs/evidence/lee-reproduction.md) · [Reproduction guide](reproduction/lee_cmwpm/README.md)
 
+## ChromaLift subthreshold campaigns
+
+Four parameter sweeps and four ablations cover 2,190 unique decoder cases
+under the Lee tri-optimal circuit recipe. Local validation covers the full
+case grid, native decoder smoke tests, checkpoint continuation and resource
+planning. Compute-node preflight and production execution are pending.
+[Campaign guide](benchmarks/README.md) · [Validation](benchmarks/VALIDATION.md)
+
 ## Workspace / dependency inventory
 
 The standalone workspace is `chromalift/` alongside `qec-benchmark-catalog/`, `qec-decoder-sim/` and the reference `color_code_softoutput/`. Tests use an isolated environment based on Conda `qec-decoder-sim`. The Phase 00 evidence records base revisions, original worktree status, the pinned Lee source and MIT license, dependency versions, and build and test commands.

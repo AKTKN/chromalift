@@ -1,0 +1,211 @@
+# ChromaLift subthreshold benchmarks
+
+These campaigns measure logical error suppression in triangular 6.6.6 color
+codes under uniform circuit-level noise. They use the Lee reproduction's
+tri-optimal extraction, Chromobius detector coordinates, and full raw detector
+error model (DEM). A distance-`d` circuit runs `T = 4d` full extraction
+rounds. X and Z memory are separate cases. [Catalog
+provider](https://github.com/AKTKN/qec-benchmark-catalog/blob/21c784829d33a489a3ee350652865293ab7d5b14/src/qec_benchmark_catalog/providers/color_code_stim_tri_optimal.py) ·
+[Lee reproduction](../reproduction/lee_cmwpm/README.md)
+
+## Campaigns
+
+| Campaign | Distances | Decoder cases, including both bases |
+| --- | --- | ---: |
+| [01-ensemble-small](parametersweep/01-ensemble-small/experiment.v4.yaml) | 5, 7, 9, 11 | 144 |
+| [02-ensemble-large](parametersweep/02-ensemble-large/experiment.v4.yaml) | 13 | 36 |
+| [03-relift-small](parametersweep/03-relift-small/experiment.v4.yaml) | 5, 7, 9, 11 | 128 |
+| [04-relift-large](parametersweep/04-relift-large/experiment.v4.yaml) | 13 | 32 |
+| [05-ablation-a-small](ablation/05-ablation-a-small/experiment.v4.yaml) | 3, 5, 7, 9, 11 | 612 |
+| [06-ablation-a-large](ablation/06-ablation-a-large/experiment.v4.yaml) | 13, 15 | 258 |
+| [07-ablation-b-small](ablation/07-ablation-b-small/experiment.v4.yaml) | 3, 5, 7, 9, 11 | 700 |
+| [08-ablation-b-large](ablation/08-ablation-b-large/experiment.v4.yaml) | 13, 15 | 280 |
+| **Total** | | **2,190** |
+
+The ensemble sweep uses `M = 1, 2, 4, 8, 12, 16, 24, 32, 64` at
+`p = 0.0008, 0.001` with relift disabled. The relift sweep uses
+`K = 1, 2, 3, 4, 5` at `p = 0.0008, 0.001, 0.002` with one unperturbed
+member. It includes the `K = 0` control at `p = 0.002`. At the other two
+rates, get that control from the ensemble sweep's `M = 1` result.
+
+The main grid uses `p = 0.0005, 0.0006, 0.0007, 0.0008, 0.0009, 0.001,
+0.0015, 0.002, 0.0025, 0.003` at all seven distances. The 14 ablations
+vary ensemble size, cross-color relift depth, the final correction-weight
+objective, and correlated matching. A0 uses Lee's shared-color selection.
+A1 is the independent-color baseline. A-series cases score CSS base
+marginals directly. B-series cases use global raw-fault scoring with explicit
+`raw`/`none`/`error` preprocessing to preserve the DEM's ordered, unmerged
+fault mechanisms. All cases use strict support, beam width 32, correlation
+beam width 4, conditional relift depth 0, and search early stopping. Stage 1
+perturbation strength is 0 with one ensemble member and 1 with more members.
+[Decoder adapter](../src/chromalift/integrations/qec_decoder_sim.py)
+
+At sweep distances, campaigns 01–02 own A1 and A2 at `p = 0.0008, 0.001`.
+Campaigns 03–04 own A1 at `p = 0.002` and A3-K2 and A3-K4 at all three
+relift sweep rates. Source selection omits those cases from campaigns 05–06
+and includes them at every other point in the main grid. A0, A4-K2,
+A4-K4, and every B-series configuration cover the full main grid. The
+union contains 1,960 main cases, 140 additional ensemble cases, and 90
+additional relift cases. [Case ownership manifest](subthreshold_cases.csv)
+
+The manifest maps campaign, source group, physical parameters, decoder alias,
+and scientific settings for each planned case. Prepared locks record the
+materialized circuit and DEM identities, the resolved perturbation seed and
+the simulator's `sample_set_id` and `decoder_case_id`.
+
+## Sampling and pairing
+
+Every campaign uses root seed `840173`. The simulator evaluates the Wilson
+stopping rule independently for each decoder case in blocks of 256 shots.
+A case stops when it reaches a 5% relative half-width for the 95% Wilson
+interval on logical mismatch, 1,600 logical errors, or 100,000,000 shots.
+The accepted block can cross the error target. The coordinator discards
+already-dispatched work beyond the stopping prefix. The summary records the
+committed counts, stopping interval, achieved precision, and stopping reason.
+[Stopping
+rule](https://github.com/AKTKN/qec-decoder-sim/blob/0d80951699fede01057d6d233b0a6c3f7bb19b82/src/qec_decoder_sim/benchmark/statistics.py#L196-L220) ·
+[Block admission](https://github.com/AKTKN/qec-decoder-sim/blob/0d80951699fede01057d6d233b0a6c3f7bb19b82/src/qec_decoder_sim/benchmark/dataset/admission.py#L67-L107)
+
+Pair rows by the verified `sample_set_id` and absolute `shot_id` within
+each memory basis. Compare only the common committed prefix of the cases
+in the comparison. The physical DEM, sampling protocol, root seed, and Stim
+implementation determine sampling compatibility. ChromaLift's
+`chromalift-sample-set-shot-v1` policy uses requested seed `0` and stream
+`chromalift-subthreshold-v1` throughout. The native generator keys the
+stream to each absolute shot and sector/color. The first member is
+unperturbed. The subsequent members of a smaller ensemble are a prefix of
+the larger ensemble's generated members. [Simulator
+sampling](https://github.com/AKTKN/qec-decoder-sim/blob/0d80951699fede01057d6d233b0a6c3f7bb19b82/src/qec_decoder_sim/benchmark/sampling.py) ·
+[Native ensemble loop](../cpp/decoder/baseline.cc)
+
+The historical A0 dataset used `lee-reproduction-a0-shared`, a different
+RNG stream recorded in the decoder-case identity even with perturbation
+disabled. Its stopping criteria were a one-million-shot cap and a
+1,000-error target. The simulator supports changing stopping budgets
+for a compatible case in its existing dataset. The new A0 stream and
+dataset identity require fresh cases for this campaign. Keep the historical
+dataset as Lee reproduction evidence. An overlapping historical and current
+development point produced identical circuit and DEM bytes, but different
+sample IDs under different catalog environment provenance. Use matching
+installed dependencies on every compute node so paired campaigns resolve
+the same source and sample IDs. [Case identity
+implementation](https://github.com/AKTKN/qec-decoder-sim/blob/0d80951699fede01057d6d233b0a6c3f7bb19b82/src/qec_decoder_sim/benchmark/dataset/identity.py) ·
+[Checkpoint policy epochs](https://github.com/AKTKN/qec-decoder-sim/blob/0d80951699fede01057d6d233b0a6c3f7bb19b82/src/qec_decoder_sim/benchmark/storage/dataset.py#L393-L449)
+
+## PBS execution
+
+Use the existing `qec-decoder-sim` Conda environment on the compute nodes,
+with ChromaLift from this checkout and the verified main-branch simulator
+and catalog revisions installed. Preserve the same native implementation,
+sampler and dependency builds when resuming across nodes. The PBS scripts
+request one node with 96 CPUs and `mem=350gb`. They limit native libraries
+to one thread per worker. The runtime plans tasks, IPC and worker admission
+from the allocation with a native decoder microbatch of 32. [Simulator
+main used for verification](https://github.com/AKTKN/qec-decoder-sim/commit/0d80951699fede01057d6d233b0a6c3f7bb19b82) ·
+[Catalog main used for verification](https://github.com/AKTKN/qec-benchmark-catalog/commit/21c784829d33a489a3ee350652865293ab7d5b14) ·
+[ChromaLift decoder baseline](https://github.com/AKTKN/chromalift/commit/0f5cad3b85dbc2baae233b444f450c1f5a38487e)
+
+From the repository root, an optional preflight-only job prepares the
+campaign offline on its compute node and prints the detected allocation
+and per-point resource plan. Use this mode for each campaign to inspect
+workers, summed models per worker, native scratch, IPC slots, writer capacity,
+and `planning_storage_bytes`. Check the results filesystem and site quota
+against the estimates. Wait for diagnostics to finish before using the
+allocation for production. [Simulator
+preflight](https://github.com/AKTKN/qec-decoder-sim/blob/0d80951699fede01057d6d233b0a6c3f7bb19b82/src/qec_decoder_sim/campaign/execution.py#L83-L125)
+
+```sh
+qsub -v PREFLIGHT_ONLY=1 benchmarks/parametersweep/01-ensemble-small/run.pbs.sh
+```
+
+Submit the four sweeps first, with at most four jobs active. Each script
+prepares its own lock before starting the run. Use `qstat` for job state
+and check the campaign's `results/points/*/progress.json` files for
+committed counts during the run. PBS writes merged logs in the submission
+directory. The simulator writes a point's `summary.json` when it closes
+the point, reports campaign completion in its final JSON, and saves an
+execution receipt under `results/executions/`.
+
+```sh
+qsub benchmarks/parametersweep/01-ensemble-small/run.pbs.sh
+qsub benchmarks/parametersweep/02-ensemble-large/run.pbs.sh
+qsub benchmarks/parametersweep/03-relift-small/run.pbs.sh
+qsub benchmarks/parametersweep/04-relift-large/run.pbs.sh
+qstat
+```
+
+After the four sweeps complete, submit the four ablation campaigns.
+
+```sh
+qsub benchmarks/ablation/05-ablation-a-small/run.pbs.sh
+qsub benchmarks/ablation/06-ablation-a-large/run.pbs.sh
+qsub benchmarks/ablation/07-ablation-b-small/run.pbs.sh
+qsub benchmarks/ablation/08-ablation-b-large/run.pbs.sh
+```
+
+Each campaign has its own `results/` directory and its prepared artifacts
+live alongside `work/<PBS_JOBID>/benchmark.lock.json`. To use a finished
+preflight's lock or resume a stopped job, pass the prior job ID for the
+same campaign. Keep its entire work bundle and the original results
+directory, and wait for the prior job to exit before restarting. The
+script checks the campaign YAML digest and the simulator verifies the
+lock's inputs and implementation. The run resumes from compatible
+committed prefixes in that campaign's results directory. If the previous
+job was interrupted before lock preparation completed, submit normally to
+prepare a fresh bundle. [Lock
+verification](https://github.com/AKTKN/qec-decoder-sim/blob/0d80951699fede01057d6d233b0a6c3f7bb19b82/src/qec_decoder_sim/campaign/lock.py#L312-L357)
+
+```sh
+qsub -v REUSE_LOCK_JOB_ID=12345.server benchmarks/parametersweep/01-ensemble-small/run.pbs.sh
+```
+
+Replace `12345.server` with the job ID returned by PBS. Add
+`PREFLIGHT_ONLY=1` to the comma-separated `-v` assignments to inspect
+an existing lock and checkpoint without running the campaign. Submission
+uses shell commands and `qsub`. Preparation, preflight, and decoding
+execute inside the PBS jobs.
+
+## Results and storage
+
+On a compute node with the simulator environment active, export a
+campaign summary from its committed checkpoint. The summary has separate
+X and Z counts and both the analysis confidence interval and the Wilson
+stopping interval. It uses `logical_bit_parity_per_round` and the Lee
+campaign's 95% Clopper–Pearson display intervals. Compute the Lee plot's
+combined per-round estimate as `(L_X/N_X + L_Z/N_Z) / T` from the two
+endpoint counts and their own denominators. [Summary and metric
+implementation](https://github.com/AKTKN/qec-decoder-sim/blob/0d80951699fede01057d6d233b0a6c3f7bb19b82/src/qec_decoder_sim/benchmark/dataset/reader.py)
+
+```sh
+qec-benchmark summarize benchmarks/parametersweep/01-ensemble-small/results \
+    --output benchmarks/parametersweep/01-ensemble-small/results/summary.csv
+```
+
+Use the simulator's dataset reader to stream committed shot rows.
+Parquet segments preserve predictions, observed logical values, correction
+weights, `chromalift.syndrome_consistent`, and nine `chromalift.*` counters
+covering Stage 1, Stage 2, relift, correlation and joint scoring. The
+weight descriptors declare CSS-variable versus raw-fault objectives.
+Compare weights within their declared objective. Use counters for
+operation counts. Aggregate multiprocessing wall time measures campaign
+throughput, including setup and orchestration. [Dataset
+reader and weights](../docs/INTEGRATION.md#campaign-configuration)
+
+The maximum is 219 billion committed decoder rows. The simulator's
+planning estimate is about 56.1 TB (decimal) at 256 bytes per row plus
+point overhead. For scale, the existing A0 reproduction's compressed
+Parquet segments occupied 58,316,290 bytes for 4,692,096 committed rows,
+about 12.4 bytes per row. That ratio would still imply about 2.7 TB at
+the full row cap. This is an illustration from A0. Actual size depends
+on independent stopping and on the heavier decoders' counter and score
+compressibility. The row cap therefore presents a multi-terabyte storage
+risk even with compression. [Planner estimate
+implementation](https://github.com/AKTKN/qec-decoder-sim/blob/0d80951699fede01057d6d233b0a6c3f7bb19b82/src/qec_decoder_sim/benchmark/dataset/runner.py#L179-L200)
+
+## Development validation
+
+From the repository root with the development environment active, run
+`python benchmarks/validate_subthreshold.py` to validate campaign and
+runtime schemas, case coverage, and the checked-in manifest. Use
+`--write-manifest` to regenerate the manifest when editing configs.
+[Validation report](VALIDATION.md)
