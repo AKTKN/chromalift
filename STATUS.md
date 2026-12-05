@@ -32,10 +32,6 @@ case grid, native decoder smoke tests, checkpoint continuation and resource
 planning. Compute-node preflight and production execution are pending.
 [Campaign guide](benchmarks/README.md) · [Validation](benchmarks/VALIDATION.md)
 
-The PBS deployment uses `cluster/param_sweep/` and `cluster/ablation/`,
-including the Tesseract long-beam reference. Local pilots verified lock
-reuse and continuation from an existing checkpoint in place.
-
 ## Workspace / dependency inventory
 
 The standalone workspace is `chromalift/` alongside `qec-benchmark-catalog/`, `qec-decoder-sim/` and the reference `color_code_softoutput/`. Tests use an isolated environment based on Conda `qec-decoder-sim`. The Phase 00 evidence records base revisions, original worktree status, the pinned Lee source and MIT license, dependency versions, and build and test commands.

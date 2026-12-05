@@ -1,6 +1,5 @@
 """Coverage and bounded native checks for the subthreshold campaigns."""
 
-import csv
 import math
 import os
 import shutil
@@ -17,8 +16,7 @@ import stim
 from chromalift import Decoder
 from chromalift._model import compile_model
 
-REPO = Path(__file__).resolve().parents[2]
-BENCHMARKS = REPO / "benchmarks"
+BENCHMARKS = Path(__file__).resolve().parents[2] / "benchmarks"
 CAMPAIGNS = {
     "01-ensemble-small": 144,
     "02-ensemble-large": 36,
@@ -64,8 +62,13 @@ COUNTERS = (
 
 
 def _campaign_dir(name):
+    stage = "parametersweep" if int(name[:2]) < 5 else "ablation"
+    return BENCHMARKS / stage / name
+
+
+def _deployment_dir(name):
     stage = "param_sweep" if int(name[:2]) < 5 else "ablation"
-    return REPO / "cluster" / stage / name
+    return Path("cluster") / stage / name
 
 
 def _expected_owners():
@@ -160,7 +163,7 @@ def test_runtime_and_pbs_paths(simulator_spec, name):
     contents = script.read_text()
     lines = contents.splitlines()
     assert "#PBS -l select=1:ncpus=96:mem=350gb" in contents
-    prefix = folder.relative_to(REPO)
+    prefix = _deployment_dir(name)
     assert f'CONFIG_FILE="{prefix / config.name}"' in lines
     assert f'RUNTIME_FILE="{prefix / "runtime.yaml"}"' in lines
     assert f'LOCK_FILE="{prefix / "prepared/benchmark.lock.json"}"' in lines
@@ -183,7 +186,7 @@ def test_pbs_prepares_once_and_reruns_from_same_lock(tmp_path, monkeypatch, name
     config_name = "config.yaml" if reference else "experiment.v4.yaml"
     script_name = "run.pbs" if reference else "run.pbs.sh"
     source = _campaign_dir(name)
-    prefix = source.relative_to(REPO)
+    prefix = _deployment_dir(name)
     repo = tmp_path / "submission directory"
     campaign = repo / prefix
     campaign.mkdir(parents=True)
@@ -251,22 +254,19 @@ def test_validator_reproduces_manifest_and_rejects_renamed_duplicate(simulator_s
     shutil.copyfile(BENCHMARKS / validator.name, validator)
     for name in CAMPAIGNS:
         folder = _campaign_dir(name)
-        copy = tmp_path / folder.relative_to(REPO)
+        copy = validator.parent / folder.relative_to(BENCHMARKS)
         copy.mkdir(parents=True)
         for filename in ("experiment.v4.yaml", "runtime.yaml", "run.pbs.sh"):
             shutil.copy2(folder / filename, copy / filename)
     args = [sys.executable, str(validator)]
     subprocess.run([*args, "--write-manifest"], cwd=tmp_path.parent, check=True)
     assert manifest.read_bytes() == (BENCHMARKS / manifest.name).read_bytes()
-    with manifest.open(newline="") as rows:
-        paths = {(row["campaign"], row["campaign_path"]) for row in csv.DictReader(rows)}
-    assert paths == {(name, _campaign_dir(name).relative_to(REPO).as_posix()) for name in CAMPAIGNS}
     subprocess.run(args, cwd=tmp_path.parent, check=True)
 
     source = _campaign_dir("01-ensemble-small") / "experiment.v4.yaml"
     [baseline] = [decoder for decoder in yaml.safe_load(source.read_text())["decoders"]
                   if decoder["id"] == "a1"]
-    config = tmp_path / "cluster" / "ablation" / "05-ablation-a-small" / "experiment.v4.yaml"
+    config = validator.parent / "ablation" / "05-ablation-a-small" / "experiment.v4.yaml"
     destination = simulator_spec.load_campaign_spec(config)
     [overlap] = [entry.id for entry in destination.sources if entry.spec.parameters == {
         "distance": 5, "rounds": 20, "p": 0.0008, "memory_basis": "X",

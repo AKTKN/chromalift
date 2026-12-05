@@ -27,6 +27,7 @@ CMakeUserPresets.json
 *.log
 logs/
 results/
+/cluster/
 # IDE/OS local settings
 .vscode/
 .DS_Store

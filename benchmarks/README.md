@@ -12,18 +12,18 @@ provider](https://github.com/AKTKN/qec-benchmark-catalog/blob/21c784829d33a489a3
 
 | Campaign | Distances | Decoder cases, including both bases |
 | --- | --- | ---: |
-| [01-ensemble-small](../cluster/param_sweep/01-ensemble-small/experiment.v4.yaml) | 5, 7, 9, 11 | 144 |
-| [02-ensemble-large](../cluster/param_sweep/02-ensemble-large/experiment.v4.yaml) | 13 | 36 |
-| [03-relift-small](../cluster/param_sweep/03-relift-small/experiment.v4.yaml) | 5, 7, 9, 11 | 128 |
-| [04-relift-large](../cluster/param_sweep/04-relift-large/experiment.v4.yaml) | 13 | 32 |
-| [05-ablation-a-small](../cluster/ablation/05-ablation-a-small/experiment.v4.yaml) | 3, 5, 7, 9, 11 | 612 |
-| [06-ablation-a-large](../cluster/ablation/06-ablation-a-large/experiment.v4.yaml) | 13, 15 | 258 |
-| [07-ablation-b-small](../cluster/ablation/07-ablation-b-small/experiment.v4.yaml) | 3, 5, 7, 9, 11 | 700 |
-| [08-ablation-b-large](../cluster/ablation/08-ablation-b-large/experiment.v4.yaml) | 13, 15 | 280 |
+| [01-ensemble-small](parametersweep/01-ensemble-small/experiment.v4.yaml) | 5, 7, 9, 11 | 144 |
+| [02-ensemble-large](parametersweep/02-ensemble-large/experiment.v4.yaml) | 13 | 36 |
+| [03-relift-small](parametersweep/03-relift-small/experiment.v4.yaml) | 5, 7, 9, 11 | 128 |
+| [04-relift-large](parametersweep/04-relift-large/experiment.v4.yaml) | 13 | 32 |
+| [05-ablation-a-small](ablation/05-ablation-a-small/experiment.v4.yaml) | 3, 5, 7, 9, 11 | 612 |
+| [06-ablation-a-large](ablation/06-ablation-a-large/experiment.v4.yaml) | 13, 15 | 258 |
+| [07-ablation-b-small](ablation/07-ablation-b-small/experiment.v4.yaml) | 3, 5, 7, 9, 11 | 700 |
+| [08-ablation-b-large](ablation/08-ablation-b-large/experiment.v4.yaml) | 13, 15 | 280 |
 | **Total** | | **2,190** |
 
 The Tesseract long-beam reference has its own campaign in the ablation
-directory. [Reference configuration](../cluster/ablation/09-tesseract-long-beam/config.yaml)
+directory. [Reference configuration](ablation/09-tesseract-long-beam/config.yaml)
 
 The ensemble sweep uses `M = 1, 2, 4, 8, 12, 16, 24, 32, 64` at
 `p = 0.0008, 0.001` with relift disabled. The relift sweep uses
@@ -51,9 +51,8 @@ A4-K4, and every B-series configuration cover the full main grid. The
 union contains 1,960 main cases, 140 additional ensemble cases, and 90
 additional relift cases. [Case ownership manifest](subthreshold_cases.csv)
 
-The ChromaLift manifest maps the cases in campaigns 01–08 to their
-repository-relative `campaign_path`, source group, physical parameters,
-decoder alias, and scientific settings. Prepared locks record the
+The manifest maps campaign, source group, physical parameters, decoder alias,
+and scientific settings for each planned case. Prepared locks record the
 materialized circuit and DEM identities, the resolved perturbation seed and
 the simulator's `sample_set_id` and `decoder_case_id`.
 
@@ -109,7 +108,11 @@ main used for verification](https://github.com/AKTKN/qec-decoder-sim/commit/0d80
 [Catalog main used for verification](https://github.com/AKTKN/qec-benchmark-catalog/commit/21c784829d33a489a3ee350652865293ab7d5b14) ·
 [ChromaLift decoder baseline](https://github.com/AKTKN/chromalift/commit/0f5cad3b85dbc2baae233b444f450c1f5a38487e)
 
-The deployment layout sits beneath the repository root.
+The experiment files live in `benchmarks/`. On the cluster machine, manually
+copy the campaign files from `benchmarks/parametersweep/` to
+`cluster/param_sweep/` and from `benchmarks/ablation/` to `cluster/ablation/`.
+Preserve the individual campaign directory names. Git ignores `cluster/`,
+which holds the deployed copies beneath the checkout root.
 
 ```text
 cluster/

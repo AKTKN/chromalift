@@ -18,8 +18,7 @@ from qec_decoder_sim.dem_manager import DemMatrixSpec
 
 from chromalift.integrations.qec_decoder_sim import resolve_parameters
 
-ROOT = Path(__file__).resolve().parents[1]
-BENCHMARKS = ROOT / "benchmarks"
+BENCHMARKS = Path(__file__).resolve().parent
 RECIPE = "color/666/color-code-stim-tri-optimal"
 ADAPTER = "chromalift.integrations.qec_decoder_sim:create_decoder"
 ROOT_SEED = 840173
@@ -33,14 +32,14 @@ RAW_MATRIX = DemMatrixSpec(
     input_dem="raw", merge_policy="none", observable_conflicts="error"
 )
 CAMPAIGNS = {
-    "cluster/param_sweep/01-ensemble-small": 144,
-    "cluster/param_sweep/02-ensemble-large": 36,
-    "cluster/param_sweep/03-relift-small": 128,
-    "cluster/param_sweep/04-relift-large": 32,
-    "cluster/ablation/05-ablation-a-small": 612,
-    "cluster/ablation/06-ablation-a-large": 258,
-    "cluster/ablation/07-ablation-b-small": 700,
-    "cluster/ablation/08-ablation-b-large": 280,
+    "parametersweep/01-ensemble-small": 144,
+    "parametersweep/02-ensemble-large": 36,
+    "parametersweep/03-relift-small": 128,
+    "parametersweep/04-relift-large": 32,
+    "ablation/05-ablation-a-small": 612,
+    "ablation/06-ablation-a-large": 258,
+    "ablation/07-ablation-b-small": 700,
+    "ablation/08-ablation-b-large": 280,
 }
 
 
@@ -235,7 +234,7 @@ def validate() -> dict[Case, tuple[str, str, str]]:
     expected = expected_owners()
     cases = {}
     for path, count in CAMPAIGNS.items():
-        directory = ROOT / path
+        directory = BENCHMARKS / path
         try:
             campaign = campaign_cases(directory)
         except (OSError, ValueError, TypeError) as error:
@@ -243,9 +242,9 @@ def validate() -> dict[Case, tuple[str, str, str]]:
         for case, (source, alias) in campaign.items():
             if case in cases:
                 raise ValueError(
-                    f"Duplicate scientific case {case} in {cases[case][0]} and {path}"
+                    f"Duplicate scientific case {case} in {cases[case][0]} and {directory.name}"
                 )
-            cases[case] = (path, source, alias)
+            cases[case] = (directory.name, source, alias)
         if len(campaign) != count:
             raise ValueError(
                 f"{directory.name}: expected {count} cases, found {len(campaign)}"
@@ -256,8 +255,7 @@ def validate() -> dict[Case, tuple[str, str, str]]:
         raise ValueError(
             f"Case grid mismatch: missing {sorted(missing)[:3]}, unexpected {sorted(extra)[:3]}"
         )
-    for case, (path, _, _) in cases.items():
-        owner = Path(path).name
+    for case, (owner, _, _) in cases.items():
         if owner != expected[case]:
             raise ValueError(f"{case}: expected owner {expected[case]}, found {owner}")
     return cases
@@ -269,7 +267,6 @@ def render_manifest(cases: dict[Case, tuple[str, str, str]]) -> str:
     writer.writerow(
         (
             "campaign",
-            "campaign_path",
             "source",
             "decoder_id",
             "decoder_alias",
@@ -285,12 +282,11 @@ def render_manifest(cases: dict[Case, tuple[str, str, str]]) -> str:
             "rng_stream_id",
         )
     )
-    for (point, settings), (path, source, alias) in sorted(cases.items()):
+    for (point, settings), (campaign, source, alias) in sorted(cases.items()):
         matrix = ("raw", "none", "error") if settings.preprocessing else ("", "", "")
         writer.writerow(
             (
-                Path(path).name,
-                path,
+                campaign,
                 source,
                 DECODER_IDS[settings],
                 alias,
