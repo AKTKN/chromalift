@@ -32,3 +32,5 @@ results/
 .vscode/
 .DS_Store
 Thumbs.db
+cluster_data
+notes
